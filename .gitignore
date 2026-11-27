@@ -2,6 +2,9 @@
 .venv/
 .env
 
+# Local instructions for the AI coding assistant, kept out of the public repository
+/CLAUDE.md
+
 # Real phishing samples: analyzed only in the lab container, never committed
 samples/
 
