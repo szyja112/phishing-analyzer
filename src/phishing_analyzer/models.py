@@ -1,0 +1,233 @@
+"""Pydantic models that define the output contract of the analyzer.
+
+Every renderer (text, json, jsonl) is built from these models, so this file is the single
+source of truth for field names, allowed values and key order. Changing a field name or
+removing an allowed value is a breaking change and must bump SCHEMA_VERSION.
+"""
+
+import uuid
+from datetime import UTC, datetime
+from enum import StrEnum
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+SCHEMA_VERSION = "1.0"
+
+
+class IndicatorId(StrEnum):
+    """Stable indicator IDs. SIEM rules match on these strings, so never rename them casually.
+
+    Weights, categories and descriptions live in config/rules.yaml, not here.
+    """
+
+    # Authentication
+    SPF_FAIL = "SPF_FAIL"
+    SPF_SOFTFAIL = "SPF_SOFTFAIL"
+    DKIM_FAIL = "DKIM_FAIL"
+    DMARC_FAIL = "DMARC_FAIL"
+    DMARC_MISSING = "DMARC_MISSING"
+    AUTH_RESULT_MISMATCH = "AUTH_RESULT_MISMATCH"
+    AUTH_ALL_PASS = "AUTH_ALL_PASS"  # noqa: S105 - indicator ID, not a password
+    # Headers
+    FROM_REPLYTO_MISMATCH = "FROM_REPLYTO_MISMATCH"
+    FROM_RETURNPATH_MISMATCH = "FROM_RETURNPATH_MISMATCH"
+    DISPLAY_NAME_SPOOF = "DISPLAY_NAME_SPOOF"
+    # URLs
+    URL_TEXT_MISMATCH = "URL_TEXT_MISMATCH"
+    URL_IP_HOST = "URL_IP_HOST"
+    URL_PUNYCODE = "URL_PUNYCODE"
+    URL_BRAND_LOOKALIKE = "URL_BRAND_LOOKALIKE"
+    URL_SHORTENER = "URL_SHORTENER"
+    URL_SUSPICIOUS_TLD = "URL_SUSPICIOUS_TLD"
+    URL_USERINFO_AT = "URL_USERINFO_AT"
+    URL_MANY_SUBDOMAINS = "URL_MANY_SUBDOMAINS"
+    URL_NO_TLS = "URL_NO_TLS"
+    DOMAIN_YOUNG = "DOMAIN_YOUNG"
+    BODY_PASSWORD_FORM = "BODY_PASSWORD_FORM"  # noqa: S105 - indicator ID, not a password
+    # Content (wording)
+    URGENCY_LANGUAGE = "URGENCY_LANGUAGE"
+    THREAT_LANGUAGE = "THREAT_LANGUAGE"
+    CREDENTIAL_REQUEST = "CREDENTIAL_REQUEST"
+    PAYMENT_REQUEST = "PAYMENT_REQUEST"
+    # Attachments
+    ATTACH_DANGEROUS_EXT = "ATTACH_DANGEROUS_EXT"
+    ATTACH_DOUBLE_EXT = "ATTACH_DOUBLE_EXT"
+    ATTACH_MACRO_OFFICE = "ATTACH_MACRO_OFFICE"
+    ATTACH_HTML = "ATTACH_HTML"
+    ATTACH_ARCHIVE = "ATTACH_ARCHIVE"
+
+
+Verdict = Literal["clean", "suspicious", "phishing"]
+
+# "header" = read from headers added by the receiving server, "computed" = checked by this
+# tool, "none" = no data at all.
+AuthSource = Literal["header", "computed", "none"]
+# "temperror" also covers --offline: the check was not possible, which is not the same as "fail".
+SpfResultValue = Literal["pass", "fail", "softfail", "neutral", "none", "temperror", "permerror"]
+DkimResultValue = Literal["pass", "fail", "none", "temperror"]
+# "missing" = DNS answered that no DMARC record exists; "unknown" = the record could not be fetched.
+DmarcPolicy = Literal["none", "quarantine", "reject", "missing", "unknown"]
+DmarcResultValue = Literal["pass", "fail", "none", "temperror"]
+
+RecommendedAction = Literal["none", "report_to_user", "block_sender", "block_domain", "escalate_l2"]
+Confidence = Literal["low", "medium", "high"]
+
+
+def utc_timestamp() -> str:
+    """Current time as UTC ISO 8601 with a 'Z' suffix, e.g. 2026-11-26T12:00:00Z."""
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def new_analysis_id() -> str:
+    return str(uuid.uuid4())
+
+
+class ContractModel(BaseModel):
+    """Base for all output models.
+
+    extra="forbid" makes validation fail on unknown keys, so the golden test catches any
+    accidental change to the contract. populate_by_name lets code use `from_` while the JSON
+    uses `from`.
+    """
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+
+class Finding(BaseModel):
+    """Internal result of an analyzer: which indicator fired and why.
+
+    Analyzers do not know weights; scoring.py turns findings into Indicator objects using
+    rules.yaml. This keeps all tuning in one config file.
+    """
+
+    id: IndicatorId
+    evidence: str
+
+
+class InputInfo(ContractModel):
+    file: str  # file name only, never the user's full path
+    sha256: str
+    size_bytes: int = Field(ge=0)
+
+
+class Address(ContractModel):
+    name: str | None = None
+    address: str | None = None
+
+
+class MessageInfo(ContractModel):
+    subject: str | None = None
+    # "from" is a Python keyword, so the field is called from_ and serialized as "from".
+    from_: Address = Field(default_factory=Address, alias="from")
+    reply_to: str | None = None
+    return_path: str | None = None
+    message_id: str | None = None
+    date: str | None = None
+    # Only filled with --include-excerpt: a short sanitized excerpt, never the full body.
+    excerpt: str | None = None
+
+
+class SpfResult(ContractModel):
+    result: SpfResultValue = "none"
+    domain: str | None = None
+    source: AuthSource = "none"
+
+
+class DkimResult(ContractModel):
+    result: DkimResultValue = "none"
+    signing_domain: str | None = None
+    aligned: bool = False
+    source: AuthSource = "none"
+
+
+class DmarcResult(ContractModel):
+    policy: DmarcPolicy = "unknown"
+    result: DmarcResultValue = "none"
+    spf_aligned: bool = False
+    dkim_aligned: bool = False
+    source: AuthSource = "none"
+
+
+class AuthenticationResult(ContractModel):
+    spf: SpfResult = Field(default_factory=SpfResult)
+    dkim: DkimResult = Field(default_factory=DkimResult)
+    dmarc: DmarcResult = Field(default_factory=DmarcResult)
+
+
+class UrlInfo(ContractModel):
+    url: str
+    url_defanged: str
+    domain: str | None = None
+    display_text: str | None = None
+    flags: list[IndicatorId] = Field(default_factory=list)
+
+
+class AttachmentInfo(ContractModel):
+    filename: str | None = None
+    content_type: str | None = None
+    sha256: str
+    size_bytes: int = Field(ge=0)
+    flags: list[IndicatorId] = Field(default_factory=list)
+
+
+class Indicator(ContractModel):
+    id: IndicatorId
+    category: str
+    weight: int
+    description: str
+    evidence: str
+
+
+class AiAnalysis(ContractModel):
+    """Advisory opinion of the LLM. It never changes the verdict, score or indicators."""
+
+    model: str
+    summary: str
+    reasoning: list[str] = Field(default_factory=list)
+    suggested_verdict: Verdict
+    recommended_action: RecommendedAction
+    confidence: Confidence
+    injection_suspected: bool = False
+
+
+class AnalysisResult(ContractModel):
+    """The full result of one analysis: what the `json` format prints."""
+
+    schema_version: str = SCHEMA_VERSION
+    analysis_id: str = Field(default_factory=new_analysis_id)
+    timestamp: str = Field(default_factory=utc_timestamp)
+    input: InputInfo
+    message: MessageInfo = Field(default_factory=MessageInfo)
+    authentication: AuthenticationResult = Field(default_factory=AuthenticationResult)
+    urls: list[UrlInfo] = Field(default_factory=list)
+    attachments: list[AttachmentInfo] = Field(default_factory=list)
+    indicators: list[Indicator] = Field(default_factory=list)
+    score: int = Field(ge=0, le=100)
+    verdict: Verdict
+    ai_analysis: AiAnalysis | None = None
+    errors: list[str] = Field(default_factory=list)
+
+
+class JsonlEvent(ContractModel):
+    """One flat, compact line per analysis for Wazuh. No body, no live URLs."""
+
+    event: Literal["phishing_analysis"] = "phishing_analysis"
+    schema_version: str = SCHEMA_VERSION
+    timestamp: str
+    analysis_id: str
+    # input_sha256 and message_id let the SIEM correlate repeated analyses of the same mail.
+    input_sha256: str
+    message_id: str | None = None
+    verdict: Verdict
+    score: int = Field(ge=0, le=100)
+    from_domain: str | None = None
+    subject: str | None = None
+    indicators: list[IndicatorId] = Field(default_factory=list)
+    url_count: int = Field(ge=0)
+    attachment_count: int = Field(ge=0)
+    ai_used: bool = False
+    ai_suggested_verdict: Verdict | None = None
+    # True only when the AI suggests a MORE severe verdict than the rules. Always a boolean
+    # (false when the AI did not run) so a Wazuh rule can match it without null handling.
+    ai_disagrees: bool = False

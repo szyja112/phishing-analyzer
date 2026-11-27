@@ -1,0 +1,156 @@
+# Rule configuration for the phishing analyzer.
+#
+# Weights are starting values to be tuned on test data. They are not truth: the full rationale
+# for each one goes to docs/rules.md. Every indicator ID defined in models.py (IndicatorId)
+# must have an entry here; a test enforces this.
+#
+# Sections added in later milestones: keywords, brands, shorteners, suspicious_tlds,
+# attachments, auth.
+
+limits:
+  max_file_bytes: 26214400   # 25 MB: larger files are rejected before reading (hostile input)
+  max_urls: 200              # stop collecting URLs after this many (hostile input)
+  excerpt_chars: 500         # maximum length of the sanitized body excerpt
+
+# score < suspicious -> clean; suspicious <= score < phishing -> suspicious; >= phishing -> phishing
+thresholds:
+  suspicious: 30
+  phishing: 60
+
+# Indicators that force the verdict to "phishing" regardless of score
+# (confirmed malicious reputation, added with the optional reputation module).
+hard_override: []
+
+indicators:
+  # --- Authentication -------------------------------------------------------------------
+  SPF_FAIL:
+    category: auth
+    weight: 20
+    description: SPF check failed - the sending server is not authorized for the sender domain.
+  SPF_SOFTFAIL:
+    category: auth
+    weight: 10
+    description: SPF soft fail - the domain owner marks the sending server as probably unauthorized.
+  DKIM_FAIL:
+    category: auth
+    weight: 20
+    description: DKIM signature is present but does not verify.
+  DMARC_FAIL:
+    category: auth
+    weight: 25
+    description: DMARC failed - neither SPF nor DKIM passed in alignment with the From domain.
+  DMARC_MISSING:
+    category: auth
+    weight: 5
+    description: The From domain publishes no DMARC record.
+  AUTH_RESULT_MISMATCH:
+    category: auth
+    weight: 10
+    description: The authentication result in the headers disagrees with the result computed by this tool.
+  AUTH_ALL_PASS:
+    category: auth
+    weight: -10
+    description: >-
+      SPF, aligned DKIM and DMARC all pass. Not applied when URL_BRAND_LOOKALIKE,
+      DISPLAY_NAME_SPOOF or URL_TEXT_MISMATCH fired, because phishing from a look-alike
+      domain the attacker owns often passes all three checks.
+
+  # --- Headers --------------------------------------------------------------------------
+  FROM_REPLYTO_MISMATCH:
+    category: headers
+    weight: 15
+    description: Reply-To points to a different organizational domain than From.
+  FROM_RETURNPATH_MISMATCH:
+    category: headers
+    weight: 10
+    description: Return-Path uses a different organizational domain than From (common for legitimate mailing services, hence the lower weight).
+  DISPLAY_NAME_SPOOF:
+    category: headers
+    weight: 15
+    description: The display name claims a known brand or another address, but the real sender domain differs.
+
+  # --- URLs -----------------------------------------------------------------------------
+  URL_TEXT_MISMATCH:
+    category: url
+    weight: 30
+    description: The visible link text shows a different domain than the link target.
+  URL_IP_HOST:
+    category: url
+    weight: 25
+    description: The link points to a raw IP address instead of a domain name.
+  URL_PUNYCODE:
+    category: url
+    weight: 20
+    description: The link host uses punycode (IDN), which can hide look-alike characters.
+  URL_BRAND_LOOKALIKE:
+    category: url
+    weight: 30
+    description: The link domain imitates a known brand but is not one of its legitimate domains.
+  URL_SHORTENER:
+    category: url
+    weight: 10
+    description: The link uses a URL shortener that hides the real target.
+  URL_SUSPICIOUS_TLD:
+    category: url
+    weight: 10
+    description: The link domain uses a top-level domain often abused for phishing.
+  URL_USERINFO_AT:
+    category: url
+    weight: 20
+    description: The link contains user@host, which makes the real host hard to see.
+  URL_MANY_SUBDOMAINS:
+    category: url
+    weight: 10
+    description: The link host has an unusually deep chain of subdomains.
+  URL_NO_TLS:
+    category: url
+    weight: 5
+    description: The link uses plain http instead of https.
+  DOMAIN_YOUNG:
+    category: url
+    weight: 25
+    description: The link domain was registered less than 30 days ago.
+  BODY_PASSWORD_FORM:
+    category: url
+    weight: 20
+    description: The HTML body contains a form with a password field.
+
+  # --- Content --------------------------------------------------------------------------
+  URGENCY_LANGUAGE:
+    category: content
+    weight: 10
+    description: The text pushes the reader to act immediately.
+  THREAT_LANGUAGE:
+    category: content
+    weight: 10
+    description: The text threatens consequences such as account blocking or legal action.
+  CREDENTIAL_REQUEST:
+    category: content
+    weight: 15
+    description: The text asks for a login, password, PIN or account verification.
+  PAYMENT_REQUEST:
+    category: content
+    weight: 15
+    description: The text asks for a payment, a small fee or a BLIK code.
+
+  # --- Attachments ----------------------------------------------------------------------
+  ATTACH_DANGEROUS_EXT:
+    category: attachment
+    weight: 30
+    description: An attachment has an executable or script extension.
+  ATTACH_DOUBLE_EXT:
+    category: attachment
+    weight: 35
+    description: An attachment hides an executable behind a document extension (e.g. invoice.pdf.exe).
+  ATTACH_MACRO_OFFICE:
+    category: attachment
+    weight: 25
+    description: An attachment is a macro-enabled Office file.
+  ATTACH_HTML:
+    category: attachment
+    weight: 20
+    description: An attachment is an HTML or SVG file, often used for local phishing pages.
+  ATTACH_ARCHIVE:
+    category: attachment
+    weight: 10
+    description: An attachment is an archive or disk image, which can hide its content from scanners.

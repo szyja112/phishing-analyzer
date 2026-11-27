@@ -1,0 +1,23 @@
+# Virtual environment and secrets
+.venv/
+.env
+
+# Real phishing samples: analyzed only in the lab container, never committed
+samples/
+
+# Private keys of any kind, including test keys (tests generate them at runtime)
+*.pem
+*.key
+
+# Python and tool caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+
+# Local analysis output created while trying the tool by hand
+/result*.json
+/events*.jsonl

@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "phishing-analyzer"
+version = "0.1.0"
+description = "Command-line phishing analyzer for single .eml files with SIEM-friendly output."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "dkimpy",
+    "pyspf",
+    "dnspython",
+    "tldextract",
+    "beautifulsoup4",
+    "pydantic>=2",
+    "PyYAML",
+    "anthropic",
+    "python-dotenv",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "ruff",
+    # Only used to generate throwaway DKIM keys inside tests; never imported from src/.
+    "rsa",
+]
+
+[project.scripts]
+# The generated wrapper calls sys.exit(main()), so main() returns the exit code.
+phishing-analyzer = "phishing_analyzer.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest is built on plain assert statements, so the bandit "assert used" rule does not apply.
+"tests/**" = ["S101"]
