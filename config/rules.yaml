@@ -4,8 +4,7 @@
 # for each one goes to docs/rules.md. Every indicator ID defined in models.py (IndicatorId)
 # must have an entry here; a test enforces this.
 #
-# Sections added in later milestones: keywords, brands, shorteners, suspicious_tlds,
-# attachments, auth.
+# Sections added in later milestones: keywords, shorteners, suspicious_tlds, attachments, auth.
 
 limits:
   max_file_bytes: 26214400   # 25 MB: larger files are rejected before reading (hostile input)
@@ -154,3 +153,95 @@ indicators:
     category: attachment
     weight: 10
     description: An attachment is an archive or disk image, which can hide its content from scanners.
+
+# Brands that phishers imitate. Used for DISPLAY_NAME_SPOOF now and URL_BRAND_LOOKALIKE later.
+#   keywords: words in the display name that refer to the brand, lowercase and without Polish
+#             diacritics (text is normalized the same way before matching, whole words only).
+#   domains:  legitimate organizational domains; a sender matches when its org domain is
+#             listed, so subdomains (kampanie.pkobp.pl) match too.
+#   domain_suffixes: public suffixes owned by the brand as a whole (gov.pl). Every x.gov.pl is
+#             its own org domain on the Public Suffix List, so `domains` can never match it;
+#             here a sender matches when its domain ends with ".<suffix>" (dot boundary).
+#
+# WARNING: this is a WHITELIST. A listed domain turns off DISPLAY_NAME_SPOOF (and later
+# URL_BRAND_LOOKALIKE) for that brand, so a wrong or attacker-registered domain here hides
+# real phishing. Add a domain only after verifying that the brand really owns it.
+#
+# Free mailbox domains (gmail.com, outlook.com, icloud.com...) are deliberately NOT listed:
+# anyone can create "Google Security <x@gmail.com>", so they must not count as the brand.
+# The same goes for onmicrosoft.com, where anyone can create a Microsoft 365 tenant.
+brands:
+  inpost:
+    keywords: [inpost, paczkomat]
+    domains: [inpost.pl]
+  dpd:
+    keywords: [dpd]
+    domains: [dpd.com.pl, dpd.com]
+  dhl:
+    keywords: [dhl]
+    domains: [dhl.com, dhl.pl, dhl.de]
+  poczta_polska:
+    keywords: [poczta polska, pocztex, envelo]
+    domains: [poczta-polska.pl, pocztex.pl, envelo.pl]
+  pko_bp:
+    keywords: [pko, ipko, pko bp, pko bank polski]
+    domains: [pkobp.pl, ipko.pl]
+  mbank:
+    keywords: [mbank]
+    domains: [mbank.pl]
+  ing:
+    keywords: [ing, ing bank]
+    domains: [ing.pl, ing.com]
+  santander:
+    keywords: [santander]
+    domains: [santander.pl]
+  pekao:
+    keywords: [pekao]
+    domains: [pekao.com.pl]
+  allegro:
+    keywords: [allegro]
+    domains: [allegro.pl]
+  olx:
+    keywords: [olx]
+    domains: [olx.pl]
+  gov_pl:
+    keywords:
+      - gov.pl
+      - urzad skarbowy
+      - e-urzad skarbowy
+      - krajowa administracja skarbowa
+      - ministerstwo finansow
+      - mobywatel
+      - epuap
+    domain_suffixes: [gov.pl]
+  zus:
+    keywords: [zus, zaklad ubezpieczen spolecznych]
+    domains: [zus.pl]
+  microsoft:
+    # "microsoft outlook", not "outlook": a bare "outlook" matches names like "Market Outlook".
+    keywords: [microsoft, microsoft 365, office 365, microsoft outlook, onedrive, sharepoint]
+    domains:
+      - microsoft.com
+      - office.com
+      - microsoftonline.com
+      - sharepoint.com
+      - sharepointonline.com
+  google:
+    keywords: [google, gmail]
+    domains: [google.com, google.pl]
+  apple:
+    keywords: [apple, icloud, itunes]
+    domains: [apple.com]
+  paypal:
+    keywords: [paypal]
+    domains: [paypal.com]
+  netflix:
+    keywords: [netflix]
+    domains: [netflix.com]
+  meta:
+    # "meta" alone is a common word ("Meta Biegu" = finish line), so only "facebook" is used.
+    keywords: [facebook]
+    domains: [facebook.com, facebookmail.com]
+  vinted:
+    keywords: [vinted]
+    domains: [vinted.pl, vinted.com]

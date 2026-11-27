@@ -1,0 +1,3 @@
+# Keep .eml fixtures byte-for-byte as committed: line-ending conversion on Windows would
+# change their SHA-256 and break DKIM signatures in later tests.
+*.eml -text

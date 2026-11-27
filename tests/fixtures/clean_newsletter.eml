@@ -1,0 +1,30 @@
+Return-Path: <bounce-123@mail.example.com>
+Authentication-Results: mx.example.org; spf=pass smtp.mailfrom=mail.example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com
+Received: from mail.example.com (mail.example.com [192.0.2.25]) by mx.example.org with ESMTPS id abc123; Thu, 26 Nov 2026 09:00:00 +0000
+From: Example News <news@example.com>
+To: reader@example.org
+Subject: Example News - November digest
+Date: Thu, 26 Nov 2026 09:00:00 +0000
+Message-ID: <newsletter-2026-11@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="boundary-news"
+
+--boundary-news
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Hello,
+
+here is our monthly digest. Read the full articles at https://www.example.com/news.
+
+Example News team
+
+--boundary-news
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+<html><body><p>Hello,</p><p>here is our monthly digest.
+Read the full articles at <a href="https://www.example.com/news">www.example.com/news</a>.</p>
+<p>Example News team</p></body></html>
+
+--boundary-news--

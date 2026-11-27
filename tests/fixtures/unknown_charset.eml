@@ -1,0 +1,7 @@
+From: Sender <sender@example.com>
+Subject: unknown charset
+Date: Thu, 26 Nov 2026 11:00:00 +0000
+MIME-Version: 1.0
+Content-Type: text/plain; charset="x-no-such-charset"
+
+Plain text declared with a charset that does not exist.

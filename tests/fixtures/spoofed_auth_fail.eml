@@ -1,0 +1,18 @@
+Return-Path: <bounce@mailer.example.net>
+Authentication-Results: mx.example.org; spf=fail smtp.mailfrom=mailer.example.net; dkim=fail header.d=pko-bp-alerts.test; dmarc=fail header.from=pko-bp-alerts.test
+Received: from mailer.example.net (unknown [198.51.100.7]) by mx.example.org with ESMTP id def456; Thu, 26 Nov 2026 10:15:00 +0000
+From: PKO Bank Polski <security@pko-bp-alerts.test>
+Reply-To: helpdesk@collector.invalid
+To: client@example.org
+Subject: =?utf-8?q?Pilne=3A_weryfikacja_konta?=
+Date: Thu, 26 Nov 2026 10:15:00 +0000
+Message-ID: <spoof-001@pko-bp-alerts.test>
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Szanowny Kliencie,
+
+Twoje konto zostanie zablokowane w ciągu 24 godzin. Zaloguj się i potwierdź dane.
+
+Dział Bezpieczeństwa
