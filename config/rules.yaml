@@ -4,11 +4,15 @@
 # for each one goes to docs/rules.md. Every indicator ID defined in models.py (IndicatorId)
 # must have an entry here; a test enforces this.
 #
-# Sections added in later milestones: keywords, shorteners, suspicious_tlds, attachments.
+# Sections: limits, auth, thresholds, hard_override, indicators, urls, content, attachments,
+# brands.
 
 limits:
   max_file_bytes: 26214400   # 25 MB: larger files are rejected before reading (hostile input)
-  max_urls: 200              # stop collecting URLs after this many (hostile input)
+  # Analyze at most this many distinct URLs (hostile input). The checks are local string
+  # operations without any network access, so the limit can be high; skipped URLs are
+  # still counted in urls_total.
+  max_urls: 500
   excerpt_chars: 500         # maximum length of the sanitized body excerpt
 
 auth:
@@ -165,6 +169,139 @@ indicators:
     weight: 10
     description: An attachment is an archive or disk image, which can hide its content from scanners.
 
+urls:
+  # More subdomain labels than this in a link host raises URL_MANY_SUBDOMAINS
+  # ("a.b.c.d.evil.example" has 4). Deep chains hide the real domain at the end.
+  max_subdomains: 3
+  # Matched against the organizational domain of the link. Not a whitelist: a missing
+  # entry only means a shortener is not flagged.
+  shorteners:
+    - bit.ly
+    - tinyurl.com
+    - t.co
+    - goo.gl
+    - ow.ly
+    - is.gd
+    - buff.ly
+    - rebrand.ly
+    - cutt.ly
+    - t.ly
+    - tiny.cc
+    - shorturl.at
+    - rb.gy
+  # Last label of the link host. A heuristic (cheap or abused TLDs), hence the low weight.
+  suspicious_tlds: [zip, mov, top, xyz, click, link, tk, ml, ga, cf, gq, work, rest, cam]
+  # Click-tracking domains of mailing services (organizational domains). A link that goes
+  # through one of them does not raise URL_TEXT_MISMATCH, because legitimate newsletters
+  # always do this - UNLESS the link text is a domain of a listed brand (a real bank does
+  # not send links through someone else's mailing account).
+  # WARNING: this is a WHITELIST, like `brands`: verify every entry before adding it.
+  tracking_redirect_domains:
+    - list-manage.com   # Mailchimp
+    - sendgrid.net      # SendGrid (Twilio)
+    - rs6.net           # Constant Contact
+
+content:
+  # One entry per indicator. Keywords are matched on the normalized text (lowercase, no
+  # Polish diacritics), as whole words or phrases. A trailing "*" makes a stem that matches
+  # any ending ("zablokow*" -> zablokowane, zablokowanie); Polish inflection would otherwise
+  # need every form listed. A stem needs at least 5 letters before the "*", so it cannot
+  # match half the dictionary (a test enforces this). Write specific phrases, not general
+  # words: one match is enough to raise the indicator (min_matches: 1).
+  URGENCY_LANGUAGE:
+    min_matches: 1
+    keywords:
+      - pilne
+      - natychmiast*
+      - niezwlocznie
+      - w ciagu 24 godzin
+      - w ciagu 48 godzin
+      - ostatnie ostrzezenie
+      - ostateczne wezwanie
+      - urgent
+      - immediately
+      - within 24 hours
+      - act now
+      - final notice
+  THREAT_LANGUAGE:
+    min_matches: 1
+    keywords:
+      - zablokow*
+      - zawiesz*
+      - konto zostanie zamkniete
+      - przesylka zostanie zwrocona
+      - postepowanie sadowe
+      - windykac*
+      - suspend*
+      - will be closed
+      - legal action
+      - account locked
+  CREDENTIAL_REQUEST:
+    min_matches: 1
+    keywords:
+      - zaloguj sie
+      - potwierdz dane
+      - zweryfikuj konto
+      - weryfikacj*
+      - dane logowania
+      - haslo
+      - kod pin
+      - verify your account
+      - confirm your password
+      - login details
+      - password
+  PAYMENT_REQUEST:
+    min_matches: 1
+    keywords:
+      - doplat*
+      - doplac*
+      - oplac*
+      - kod blik
+      - blik
+      - zalegl*
+      - oplata celna
+      - pay now
+      - payment required
+      - outstanding balance
+      - customs fee
+      - delivery fee
+
+attachments:
+  # Extensions without the dot, lowercase. Content types are checked too, because the file
+  # name can be missing or fake.
+  dangerous_extensions:
+    [exe, scr, com, pif, bat, cmd, js, jse, vbs, vbe, wsf, wsh, hta, ps1, msi, msp, lnk, jar,
+     cpl, reg, dll, scf, one]
+  dangerous_content_types:
+    - application/x-msdownload
+    - application/x-dosexec
+    - application/x-msdos-program
+    - application/x-ms-shortcut
+    - application/hta
+  # Extensions people expect from a harmless file. ATTACH_DOUBLE_EXT needs the LAST extension
+  # on the dangerous list and the one before it on this list ("faktura.pdf.exe"), so names
+  # like "raport.2024.pdf" or "backup.tar.gz" are not flagged.
+  document_extensions:
+    [pdf, doc, docx, xls, xlsx, ppt, pptx, odt, ods, rtf, txt, csv, jpg, jpeg, png, gif]
+  macro_extensions: [docm, dotm, xlsm, xltm, xlam, pptm, potm, ppam, ppsm, sldm]
+  macro_content_types:
+    - application/vnd.ms-word.document.macroenabled.12
+    - application/vnd.ms-excel.sheet.macroenabled.12
+    - application/vnd.ms-powerpoint.presentation.macroenabled.12
+  html_extensions: [html, htm, shtml, xhtml, mht, mhtml, svg]
+  html_content_types: [text/html, image/svg+xml, application/xhtml+xml]
+  archive_extensions: [zip, rar, 7z, gz, tgz, tar, bz2, xz, cab, iso, img, vhd, vhdx, ace, arj]
+  archive_content_types:
+    - application/zip
+    - application/x-zip-compressed
+    - application/vnd.rar
+    - application/x-rar-compressed
+    - application/x-7z-compressed
+    - application/gzip
+    - application/x-gzip
+    - application/x-tar
+    - application/x-iso9660-image
+
 # Brands that phishers imitate. Used for DISPLAY_NAME_SPOOF now and URL_BRAND_LOOKALIKE later.
 #   keywords: words in the display name that refer to the brand, lowercase and without Polish
 #             diacritics (text is normalized the same way before matching, whole words only).
@@ -231,6 +368,9 @@ brands:
   microsoft:
     # "microsoft outlook", not "outlook": a bare "outlook" matches names like "Market Outlook".
     keywords: [microsoft, microsoft 365, office 365, microsoft outlook, onedrive, sharepoint]
+    # "office" (from office.com) is left out: it is a common word in real domains
+    # ("office-supplies.example"), so it would flag many harmless links as look-alikes.
+    lookalike_labels: [microsoft, microsoftonline, sharepoint, sharepointonline]
     domains:
       - microsoft.com
       - office.com

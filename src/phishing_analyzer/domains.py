@@ -26,6 +26,9 @@ class Brand:
     # Public suffixes owned by the brand as a whole (e.g. "gov.pl"). They need their own list:
     # every "x.gov.pl" is a separate org domain, so the org-domain comparison can never match.
     domain_suffixes: tuple[str, ...] = ()
+    # Domain labels that an imitation would copy ("pkobp" in "pkobp-login.test"). By default
+    # the first label of each domain; set in rules.yaml when one is too generic ("office").
+    lookalike_labels: tuple[str, ...] = ()
 
 
 def load_brands(section: dict[str, dict]) -> tuple[Brand, ...]:
@@ -34,17 +37,22 @@ def load_brands(section: dict[str, dict]) -> tuple[Brand, ...]:
     Keywords are normalized here once, so a config entry written with Polish letters still
     matches the normalized display name.
     """
-    return tuple(
-        Brand(
-            name=name,
-            keywords=tuple(normalize_text(keyword) for keyword in entry["keywords"]),
-            domains=tuple(normalize_host(domain) for domain in entry.get("domains", [])),
-            domain_suffixes=tuple(
-                normalize_host(suffix) for suffix in entry.get("domain_suffixes", [])
-            ),
+    brands = []
+    for name, entry in section.items():
+        domains = tuple(normalize_host(domain) for domain in entry.get("domains", []))
+        labels = entry.get("lookalike_labels") or [domain.split(".")[0] for domain in domains]
+        brands.append(
+            Brand(
+                name=name,
+                keywords=tuple(normalize_text(keyword) for keyword in entry["keywords"]),
+                domains=domains,
+                domain_suffixes=tuple(
+                    normalize_host(suffix) for suffix in entry.get("domain_suffixes", [])
+                ),
+                lookalike_labels=tuple(dict.fromkeys(label.lower() for label in labels)),
+            )
         )
-        for name, entry in section.items()
-    )
+    return tuple(brands)
 
 
 def normalize_host(host: str) -> str:

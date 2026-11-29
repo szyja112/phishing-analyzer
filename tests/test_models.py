@@ -40,6 +40,8 @@ def test_top_level_key_order_matches_contract():
         "message",
         "authentication",
         "urls",
+        "urls_total",
+        "urls_analyzed",
         "attachments",
         "indicators",
         "score",
@@ -67,6 +69,13 @@ def test_defaults_and_timestamp_format():
     assert result.authentication.spf.result == "none"
     assert result.authentication.dkim.result == "none"
     assert result.authentication.dmarc.policy == "unknown"
+
+
+def test_url_counts_show_skipped_urls():
+    result = _minimal_result(urls_total=501, urls_analyzed=500)
+    dumped = json.loads(result.model_dump_json(by_alias=True))
+    assert (dumped["urls_total"], dumped["urls_analyzed"]) == (501, 500)
+    assert _minimal_result().urls_total == 0  # default for a mail without links
 
 
 def test_json_round_trip_validates():

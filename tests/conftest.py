@@ -5,8 +5,23 @@ from pathlib import Path
 import dkim
 import pytest
 import rsa
+import yaml
+
+from phishing_analyzer.domains import load_brands
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
+RULES_PATH = Path(__file__).resolve().parents[1] / "config" / "rules.yaml"
+
+
+@pytest.fixture(scope="session")
+def rules() -> dict:
+    """The real config/rules.yaml, so tests check the shipped lists, not invented ones."""
+    return yaml.safe_load(RULES_PATH.read_text(encoding="utf-8"))
+
+
+@pytest.fixture(scope="session")
+def brands(rules):
+    return load_brands(rules["brands"])
 
 
 @dataclass(frozen=True)

@@ -1,0 +1,12 @@
+From: PayPal Service <service@xn--pypal-4ve.test>
+To: client@example.org
+Subject: Your account needs attention
+Date: Thu, 26 Nov 2026 12:20:00 +0000
+Message-ID: <puny-001@xn--pypal-4ve.test>
+MIME-Version: 1.0
+Content-Type: text/html; charset="utf-8"
+
+<html><body>
+<p>Please review your account:
+<a href="https://xn--pypal-4ve.test/signin">Review now</a></p>
+</body></html>

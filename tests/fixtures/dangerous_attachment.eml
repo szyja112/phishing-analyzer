@@ -1,0 +1,39 @@
+From: Ksiegowosc <faktury@biuro-rachunkowe.test>
+To: client@example.org
+Subject: Faktura do zaplaty
+Date: Thu, 26 Nov 2026 12:50:00 +0000
+Message-ID: <attach-001@biuro-rachunkowe.test>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="===============7489271935685821051=="
+
+--===============7489271935685821051==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+W zalaczniku faktura oraz raport.
+
+--===============7489271935685821051==
+Content-Type: application/octet-stream
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="faktura.pdf.exe"
+MIME-Version: 1.0
+
+SGFybWxlc3MgdGVzdCBmaWxlLiBUaGlzIGlzIG5vdCBhIHByb2dyYW0uCg==
+
+--===============7489271935685821051==
+Content-Type: application/pdf
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="raport.2024.pdf"
+MIME-Version: 1.0
+
+SGFybWxlc3MgdGVzdCBmaWxlLiBUaGlzIGlzIG5vdCBhIHByb2dyYW0uCg==
+
+--===============7489271935685821051==
+Content-Type: application/gzip
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="backup.tar.gz"
+MIME-Version: 1.0
+
+SGFybWxlc3MgdGVzdCBmaWxlLiBUaGlzIGlzIG5vdCBhIHByb2dyYW0uCg==
+
+--===============7489271935685821051==--

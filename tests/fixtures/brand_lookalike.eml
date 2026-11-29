@@ -1,0 +1,12 @@
+From: Allegro <powiadomienia@allegro-zamowienia.test>
+To: client@example.org
+Subject: Problem z platnoscia
+Date: Thu, 26 Nov 2026 12:30:00 +0000
+Message-ID: <brand-001@allegro-zamowienia.test>
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+
+Twoja platnosc nie zostala zaksiegowana. Sprawdz zamowienie:
+https://allegro-zamowienia.test/zamowienie/123
+Lub zaloguj sie: https://pkobp.pl.konto-weryfikacja.test/login
+Nowy panel: https://rnbank.test/panel

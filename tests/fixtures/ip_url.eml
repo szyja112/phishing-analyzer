@@ -1,0 +1,10 @@
+From: Kurier <info@kurier-dostawa.test>
+To: client@example.org
+Subject: Paczka czeka na odbior
+Date: Thu, 26 Nov 2026 12:10:00 +0000
+Message-ID: <ip-001@kurier-dostawa.test>
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+
+Sprawdz status przesylki: http://203.0.113.10/paczka/status.
+Albo tutaj: http://3405803786/odbior

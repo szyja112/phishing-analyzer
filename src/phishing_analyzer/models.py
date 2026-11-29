@@ -108,6 +108,21 @@ class Finding(BaseModel):
     evidence: str
 
 
+MAX_EVIDENCE_EXAMPLES = 3
+
+
+def format_examples(examples: list[str]) -> str:
+    """Evidence text for one indicator: at most 3 examples plus "and N more".
+
+    The contract allows one indicator per ID per analysis, however many URLs or attachments
+    trigger it; this keeps its evidence short. Duplicates are dropped, order is kept.
+    """
+    unique = list(dict.fromkeys(examples))
+    shown = "; ".join(unique[:MAX_EVIDENCE_EXAMPLES])
+    hidden = len(unique) - MAX_EVIDENCE_EXAMPLES
+    return f"{shown} and {hidden} more" if hidden > 0 else shown
+
+
 class InputInfo(ContractModel):
     file: str  # file name only, never the user's full path
     sha256: str
@@ -206,6 +221,11 @@ class AnalysisResult(ContractModel):
     message: MessageInfo = Field(default_factory=MessageInfo)
     authentication: AuthenticationResult = Field(default_factory=AuthenticationResult)
     urls: list[UrlInfo] = Field(default_factory=list)
+    # Distinct web URLs found in the mail, and how many of them were analyzed. They differ
+    # only when the mail has more than limits.max_urls links: the rest is not checked, and
+    # the analyst must be able to see that in the result, not only in a log.
+    urls_total: int = Field(default=0, ge=0)
+    urls_analyzed: int = Field(default=0, ge=0)
     attachments: list[AttachmentInfo] = Field(default_factory=list)
     indicators: list[Indicator] = Field(default_factory=list)
     score: int = Field(ge=0, le=100)
@@ -229,6 +249,8 @@ class JsonlEvent(ContractModel):
     from_domain: str | None = None
     subject: str | None = None
     indicators: list[IndicatorId] = Field(default_factory=list)
+    # ALL distinct URLs in the mail (urls_total), not only the analyzed ones, so a mail that
+    # hides its malicious link behind hundreds of harmless ones stands out in the SIEM.
     url_count: int = Field(ge=0)
     attachment_count: int = Field(ge=0)
     ai_used: bool = False

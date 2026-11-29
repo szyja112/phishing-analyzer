@@ -1,0 +1,16 @@
+From: PKO Bank Polski <powiadomienia@pko-alerty.test>
+To: client@example.org
+Subject: Nowa wiadomosc w serwisie
+Date: Thu, 26 Nov 2026 12:00:00 +0000
+Message-ID: <mismatch-001@pko-alerty.test>
+MIME-Version: 1.0
+Content-Type: text/html; charset="utf-8"
+
+<html><body>
+<p>Masz nowa wiadomosc. Zaloguj sie:
+<a href="https://login.secure-update.test/pkobp/">https://www.pkobp.pl/logowanie</a></p>
+<p>Ten sam link przez narzedzie mailingowe:
+<a href="https://example.us1.list-manage.com/track/click?u=1">www.pkobp.pl</a></p>
+<p>Zwykly newsletter sklepu: <a href="https://example.us1.list-manage.com/track/click?u=2">www.sklep-example.test</a></p>
+<p>Kliknij <a href="https://www.example.com/help">tutaj</a>.</p>
+</body></html>

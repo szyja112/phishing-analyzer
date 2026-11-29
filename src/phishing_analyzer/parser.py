@@ -13,6 +13,8 @@ from email.parser import BytesParser
 from email.utils import parseaddr
 from pathlib import Path
 
+from bs4 import BeautifulSoup
+
 
 class InputError(Exception):
     """The input cannot be analyzed (missing, unreadable, too large). Maps to exit code 1."""
@@ -49,6 +51,27 @@ class ParsedEmail:
     html_body: str = ""
     attachments: list[ParsedAttachment] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+
+
+def html_to_text(html: str) -> str:
+    """Visible text of an HTML body: tags removed, <script> and <style> content dropped.
+
+    html.parser is Python's own parser: no compiled dependency and it never loads anything
+    referenced by the HTML (images, scripts, stylesheets).
+    """
+    if not html:
+        return ""
+    soup = BeautifulSoup(html, "html.parser")
+    for tag in soup(["script", "style"]):
+        tag.decompose()
+    return soup.get_text(" ", strip=True)
+
+
+def visible_text(email: ParsedEmail) -> str:
+    """Subject, plain-text body and HTML text together: what the reader actually sees."""
+    return "\n".join(
+        part for part in (email.subject, email.text_body, html_to_text(email.html_body)) if part
+    )
 
 
 def parse_file(path: Path, max_bytes: int) -> ParsedEmail:
