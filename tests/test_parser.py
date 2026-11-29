@@ -117,6 +117,15 @@ def test_missing_file_is_an_input_error(tmp_path):
         parse_file(tmp_path / "nope.eml", LIMIT)
 
 
+def test_dkim_signature_headers_are_collected():
+    raw = (
+        b"DKIM-Signature: v=1; d=example.com; s=a\r\n"
+        b"DKIM-Signature: v=1; d=example.net; s=b\r\n"
+        b"From: a@example.com\r\n\r\nbody\r\n"
+    )
+    assert len(parse_bytes(raw, file_name="sig.eml").dkim_signatures) == 2
+
+
 def test_null_return_path_means_no_address():
     raw = b"Return-Path: <>\r\nFrom: a@example.com\r\n\r\nbody\r\n"
     assert parse_bytes(raw, file_name="bounce.eml").return_path is None

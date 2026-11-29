@@ -4,12 +4,23 @@
 # for each one goes to docs/rules.md. Every indicator ID defined in models.py (IndicatorId)
 # must have an entry here; a test enforces this.
 #
-# Sections added in later milestones: keywords, shorteners, suspicious_tlds, attachments, auth.
+# Sections added in later milestones: keywords, shorteners, suspicious_tlds, attachments.
 
 limits:
   max_file_bytes: 26214400   # 25 MB: larger files are rejected before reading (hostile input)
   max_urls: 200              # stop collecting URLs after this many (hostile input)
   excerpt_chars: 500         # maximum length of the sanitized body excerpt
+
+auth:
+  # Authentication-Results headers are trusted only from these servers (authserv-id, the first
+  # token of the header). Empty list = trust only the topmost header, the one added last by the
+  # recipient's own server; lower headers can be written by the sender and forged.
+  trusted_authserv_ids: []
+  dns_timeout_seconds: 3     # per DNS query (DKIM key, DMARC record)
+  # Total time budget for one SPF evaluation. Passed to pyspf as querytime; must be > 0,
+  # because 0 makes pyspf fall back to 20 seconds per query.
+  spf_timeout_seconds: 10
+  max_dkim_signatures: 5     # verify at most this many DKIM-Signature headers (hostile input)
 
 # score < suspicious -> clean; suspicious <= score < phishing -> suspicious; >= phishing -> phishing
 thresholds:

@@ -57,11 +57,18 @@ On Debian the venv needs the `python3-venv` package.
 Run `python` from the repository root with the venv active:
 
 ```python
-import yaml; from pathlib import Path
-from phishing_analyzer.parser import parse_file; from phishing_analyzer.domains import load_brands; from phishing_analyzer.analyzers import headers
-brands = load_brands(yaml.safe_load(Path("config/rules.yaml").read_text(encoding="utf-8"))["brands"])
+import yaml
+from pathlib import Path
+from phishing_analyzer.parser import parse_file
+from phishing_analyzer.domains import load_brands
+from phishing_analyzer.analyzers import headers
+
+brands = load_brands(
+    yaml.safe_load(Path("config/rules.yaml").read_text(encoding="utf-8"))["brands"]
+)
 email = parse_file(Path("tests/fixtures/spoofed_auth_fail.eml"), max_bytes=25 * 1024 * 1024)
-for f in headers.analyze(email, brands) or ["(no header indicators)"]: print(f if isinstance(f, str) else f"{f.id}: {f.evidence}")
+for f in headers.analyze(email, brands) or ["(no header indicators)"]:
+    print(f if isinstance(f, str) else f"{f.id}: {f.evidence}")
 ```
 
 Expected for this fixture: `FROM_REPLYTO_MISMATCH`, `FROM_RETURNPATH_MISMATCH` and

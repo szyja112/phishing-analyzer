@@ -44,6 +44,7 @@ class ParsedEmail:
     received: list[str] = field(default_factory=list)
     authentication_results: list[str] = field(default_factory=list)
     received_spf: list[str] = field(default_factory=list)
+    dkim_signatures: list[str] = field(default_factory=list)
     text_body: str = ""
     html_body: str = ""
     attachments: list[ParsedAttachment] = field(default_factory=list)
@@ -86,6 +87,7 @@ def parse_bytes(raw: bytes, file_name: str) -> ParsedEmail:
     email.received = _all_headers(msg, "Received", errors)
     email.authentication_results = _all_headers(msg, "Authentication-Results", errors)
     email.received_spf = _all_headers(msg, "Received-SPF", errors)
+    email.dkim_signatures = _all_headers(msg, "DKIM-Signature", errors)
 
     email.text_body = _body(msg, "plain", errors)
     email.html_body = _body(msg, "html", errors)

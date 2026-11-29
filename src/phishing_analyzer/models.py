@@ -69,6 +69,9 @@ DkimResultValue = Literal["pass", "fail", "none", "temperror"]
 # "missing" = DNS answered that no DMARC record exists; "unknown" = the record could not be fetched.
 DmarcPolicy = Literal["none", "quarantine", "reject", "missing", "unknown"]
 DmarcResultValue = Literal["pass", "fail", "none", "temperror"]
+# How far an authentication result can be trusted. "low" = based on an IP guessed from a
+# Received header. It is a property of a valid result, not an error. None = no result.
+AuthConfidence = Literal["high", "low"]
 
 RecommendedAction = Literal["none", "report_to_user", "block_sender", "block_domain", "escalate_l2"]
 Confidence = Literal["low", "medium", "high"]
@@ -132,6 +135,7 @@ class SpfResult(ContractModel):
     result: SpfResultValue = "none"
     domain: str | None = None
     source: AuthSource = "none"
+    confidence: AuthConfidence | None = None
 
 
 class DkimResult(ContractModel):
@@ -147,6 +151,7 @@ class DmarcResult(ContractModel):
     spf_aligned: bool = False
     dkim_aligned: bool = False
     source: AuthSource = "none"
+    confidence: AuthConfidence | None = None
 
 
 class AuthenticationResult(ContractModel):

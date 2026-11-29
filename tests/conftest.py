@@ -1,8 +1,44 @@
+import base64
+from dataclasses import dataclass
 from pathlib import Path
 
+import dkim
 import pytest
+import rsa
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
+
+
+@dataclass(frozen=True)
+class DkimTestKey:
+    private_pem: bytes  # PKCS#1, accepted by dkimpy's signer
+    dns_record: str  # what the selector's TXT record would contain
+
+    def sign(self, raw: bytes, domain: str, selector: str = "test") -> bytes:
+        signature = dkim.sign(
+            raw,
+            selector.encode(),
+            domain.encode(),
+            self.private_pem,
+            include_headers=[b"from", b"to", b"subject", b"date"],
+        )
+        return signature + raw
+
+
+@pytest.fixture(scope="session")
+def dkim_key() -> DkimTestKey:
+    """A throwaway RSA key generated in memory for this test session only.
+
+    No key is ever stored in the repository (see the guard in test_no_secrets.py).
+    2048 bits takes a few seconds in pure Python, so it is created once per session.
+    The public key is published as RSAPublicKey DER, which dkimpy accepts in the p= tag.
+    """
+    public, private = rsa.newkeys(2048)
+    public_b64 = base64.b64encode(public.save_pkcs1(format="DER")).decode("ascii")
+    return DkimTestKey(
+        private_pem=private.save_pkcs1(format="PEM"),
+        dns_record=f"v=DKIM1; k=rsa; p={public_b64}",
+    )
 
 
 @pytest.fixture
