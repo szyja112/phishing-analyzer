@@ -24,17 +24,20 @@ def test_clean_newsletter_has_no_header_findings(fixture_path, brands):
     assert headers.analyze(email, brands) == []
 
 
-def test_spoofed_mail_triggers_all_three_indicators(fixture_path, brands):
+def test_spoofed_mail_triggers_all_header_indicators(fixture_path, brands):
     email = parse_file(fixture_path("spoofed_auth_fail.eml"), LIMIT)
-    findings = headers.analyze(email, brands)
+    findings = headers.analyze(email, brands, LookalikeContext())
     assert _ids(findings) == {
         IndicatorId.FROM_REPLYTO_MISMATCH,
         IndicatorId.FROM_RETURNPATH_MISMATCH,
         IndicatorId.DISPLAY_NAME_SPOOF,
+        IndicatorId.SENDER_BRAND_LOOKALIKE,  # exact match: no context needed
     }
     spoof = next(f for f in findings if f.id == IndicatorId.DISPLAY_NAME_SPOOF)
     assert "pko_bp" in spoof.evidence
     assert "pko-bp-alerts.test" in spoof.evidence
+    sender = next(f for f in findings if f.id == IndicatorId.SENDER_BRAND_LOOKALIKE)
+    assert sender.evidence == "From: pko-bp-alerts[.]test imitates 'pko_bp'"
 
 
 def test_brand_name_from_legitimate_domain_is_not_spoofing(brands):

@@ -140,6 +140,12 @@ def test_max_typo_distance_depends_on_length(label, limit):
         ("pkobp-login.test", "pko_bp", False),  # brand label as a token
         ("pkobp.pl.evil.test", "pko_bp", False),  # brand domain as a subdomain
         ("rnbank.test", "mbank", False),  # "rn" looks like "m": exact after mapping
+        ("pko-bp-alerts.test", "pko_bp", False),  # neighbour tokens joined: pko + bp
+        ("pay-pal.test", "paypal", False),
+        ("pk-obp.test", "pko_bp", False),  # the hyphen can split the name anywhere
+        # The brand label "poczta-polska" has its own hyphen: compared without it.
+        ("poczta-polska-dostawa.test", "poczta_polska", False),
+        ("pocztapolska-dostawa.test", "poczta_polska", False),
         ("pkopb.test", "pko_bp", True),  # swapped letters
         ("pkopb-login.test", "pko_bp", True),  # typo inside a token
         ("sanatnder.test", "santander", True),
@@ -160,10 +166,18 @@ def test_find_lookalike(brands, host, brand, approximate):
         "dpl.example",  # "dpd" is 3 letters: exact only, no typo match
         "microcosm.test",  # 3 edits from "microsoft"
         "inpo.test",  # 2 edits from "inpost" (6 letters allow 1)
+        "googleapis.com",  # contains "google", but there is no substring search
+        "goo-glee.test",  # joins to "googlee": one letter off, but joined pairs are exact only
     ],
 )
 def test_no_lookalike(brands, host):
     assert find_lookalike(host, brands) is None
+
+
+def test_joined_tokens_are_compared_exactly_not_with_typos(brands):
+    # "pko-pb" joins to "pkopb", one swap from "pkobp". Typo matching is NOT done on joined
+    # pairs, so this is not found through the join (and "pko", "pb" alone are too far).
+    assert find_lookalike("pko-pb-alerts.test", brands) is None
 
 
 def test_exact_match_does_not_need_context(brands):

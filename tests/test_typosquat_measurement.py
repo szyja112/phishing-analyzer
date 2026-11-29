@@ -59,11 +59,19 @@ LEGIT = DATA / "legit_domains.txt"
 #    false alarms: 1 with the gate closed (google-sheets-tips: an exact token, not a typo),
 #                  12 with the gate open (the same ordinary words as before)
 #
+# 3) After joining neighbour tokens for exact matches ("pko-bp" -> "pkobp"):
+#    look-alike, gate open:   77.1% overall, 77.0% per fuzzer (hyphenation 88.8% -> 96.9%)
+#    look-alike, gate closed:  0.3% overall, 10.2% per fuzzer (hyphenation 1.9% -> 90.6%:
+#                             these are exact matches now, so they need no context)
+#    flagged, gate open:      98.6% overall, 82.6% per fuzzer
+#    false alarms: unchanged, 1 closed / 12 open (googleapis.com is still not flagged)
+#
 # The asserts hold the numbers of the latest step, rounded down at the printed precision.
-BASELINE_LOOKALIKE_OVERALL = 0.769
-BASELINE_LOOKALIKE_AVERAGE = 0.762
+BASELINE_LOOKALIKE_OVERALL = 0.770
+BASELINE_LOOKALIKE_AVERAGE = 0.769
+BASELINE_LOOKALIKE_CLOSED_AVERAGE = 0.101
 BASELINE_FLAGGED_OVERALL = 0.985
-BASELINE_FLAGGED_AVERAGE = 0.818
+BASELINE_FLAGGED_AVERAGE = 0.825
 BASELINE_FALSE_ALARMS = 1  # gate closed: a normal mail
 BASELINE_FALSE_ALARMS_GATE_OPEN = 12
 
@@ -145,5 +153,6 @@ def test_detection_of_dnstwist_variants(brands):
 
     assert look_overall >= BASELINE_LOOKALIKE_OVERALL
     assert look_average >= BASELINE_LOOKALIKE_AVERAGE
+    assert closed_average >= BASELINE_LOOKALIKE_CLOSED_AVERAGE
     assert flag_overall >= BASELINE_FLAGGED_OVERALL
     assert flag_average >= BASELINE_FLAGGED_AVERAGE

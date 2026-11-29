@@ -71,6 +71,7 @@ GOLDEN = {
             "DMARC_FAIL",
             "SPF_FAIL",
             "DKIM_FAIL",
+            "SENDER_BRAND_LOOKALIKE",  # From: pko-bp-alerts.test (pko + bp joined -> pkobp)
             "FROM_REPLYTO_MISMATCH",
             "DISPLAY_NAME_SPOOF",
             "CREDENTIAL_REQUEST",

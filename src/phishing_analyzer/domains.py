@@ -216,17 +216,29 @@ def find_lookalike(host: str, brands: Sequence[Brand]) -> LookalikeMatch | None:
 
     Every label except the last one (the TLD) is checked, whole and split into tokens at "-"
     and "_", so "pkobp.pl.evil.test", "pkobp-login.test" and "pkopb-login.test" are all seen.
+    Two neighbouring tokens are also joined ("pko-bp-alerts" -> "pkobp", "bpalerts") and
+    compared EXACTLY, never with typos: a hyphen inside the brand name is a common trick, but
+    typo matching on every joined pair would match far too much. No substring search, so
+    "googleapis" is not "google".
     A brand's own domains are never a look-alike of that brand.
     """
     host = normalize_host(host)
     labels = [normalize_confusables(label) for label in host.split(".")[:-1]]
-    candidates = labels + [token for label in labels for token in re.split(r"[-_]", label)]
+    tokens_per_label = [[t for t in re.split(r"[-_]", label) if t] for label in labels]
+    candidates = labels + [token for tokens in tokens_per_label for token in tokens]
     candidates = [c for c in dict.fromkeys(candidates) if c]
+    joined_pairs = {
+        tokens[i] + tokens[i + 1] for tokens in tokens_per_label for i in range(len(tokens) - 1)
+    }
     others = [brand for brand in brands if not is_brand_domain(host, brand)]
 
+    exact_pool = set(candidates) | joined_pairs
     for brand in others:
-        if any(label in candidates for label in brand.lookalike_labels):
-            return LookalikeMatch(brand=brand, approximate=False)
+        for brand_label in brand.lookalike_labels:
+            # A brand label can contain a hyphen itself ("poczta-polska"): it never equals one
+            # token, so its hyphen-free form ("pocztapolska") is compared with the joined pairs.
+            if brand_label in exact_pool or brand_label.replace("-", "") in exact_pool:
+                return LookalikeMatch(brand=brand, approximate=False)
     for brand in others:
         for brand_label in brand.lookalike_labels:
             limit = max_typo_distance(brand_label)

@@ -176,7 +176,7 @@ These choices are made on purpose. Each one avoids a common mistake:
   a `Received` header, the SPF result gets `confidence: "low"`, and a failure based on it adds
   only half of its weight to the score.
 - **A typo of a brand name needs a reason.** A domain that contains a brand name
-  (`pkobp-login.test`) is always reported. A domain that is only one or two letters away from
+  (`pkobp-login.test`, also split by a hyphen: `pko-bp-alerts.test`) is always reported. A domain that is only one or two letters away from
   one (`pkopb-login.test`, `minted.example` vs Vinted) is reported only when the email names the
   brand or asks for a login, a payment or quick action. Otherwise ordinary words such as
   "apply" (Apple) or "minted" would be called fakes. Swapped letters count as one typo, and
