@@ -75,6 +75,15 @@ def analyze(
             examples.setdefault(indicator, []).append(example)
 
     findings = [Finding(id=i, evidence=format_examples(e)) for i, e in examples.items()]
+    if total > len(links):
+        # The unchecked links are exactly where a bad one can hide behind hundreds of
+        # harmless ones, so the cut itself is an indicator.
+        findings.append(
+            Finding(
+                id=IndicatorId.URL_LIMIT_EXCEEDED,
+                evidence=f"checked {len(links)} of {total} URLs",
+            )
+        )
     if has_password_form:
         findings.append(
             Finding(
@@ -89,7 +98,7 @@ def analyze(
 
 # A URL in plain text: http(s):// or a bare "www." start, up to whitespace or a character
 # that cannot be part of a URL in running text.
-_TEXT_URL = re.compile(r"(?:https?://|www\.)[^\s<>\"'()\[\]{}]+", re.IGNORECASE)
+TEXT_URL = re.compile(r"(?:https?://|www\.)[^\s<>\"'()\[\]{}]+", re.IGNORECASE)
 _TRAILING_PUNCTUATION = ".,;:!?"
 
 
@@ -136,7 +145,7 @@ def _extract_links(
         html_text = ""
 
     for text in (email.text_body, html_text):
-        for match in _TEXT_URL.finditer(text or ""):
+        for match in TEXT_URL.finditer(text or ""):
             add(match.group(0).rstrip(_TRAILING_PUNCTUATION), None)
 
     links = list(found.items())

@@ -25,6 +25,7 @@ from phishing_analyzer.models import (
     AuthConfidence,
     AuthenticationResult,
     DkimResult,
+    DkimSignature,
     DmarcResult,
     Finding,
     IndicatorId,
@@ -481,9 +482,8 @@ class _ComputedDkim:
 
 
 def _computed_dkim(
-    email: ParsedEmail, resolver: TxtResolver, from_domain: str, adkim: str, max_signatures: int
+    all_checks: list[DkimSignatureCheck], total: int, from_domain: str, adkim: str
 ) -> _ComputedDkim | None:
-    all_checks = check_dkim_signatures(email, resolver, max_signatures, from_domain)
     # Expired signatures cannot be judged any more, so they do not count. If every signature
     # expired (or there is none), there is no computed result: it cannot disagree with the
     # header, and without a header DKIM is reported as "none".
@@ -493,9 +493,7 @@ def _computed_dkim(
     # The overall result is "pass" if at least one signature passes; signing_domain and
     # aligned then come from that passing signature (one aligned with From preferred).
     result, domain = _pick_dkim([(c.result, c.domain) for c in checks], from_domain, adkim)
-    return _ComputedDkim(
-        result=result, domain=domain, checked=len(all_checks), total=len(email.dkim_signatures)
-    )
+    return _ComputedDkim(result=result, domain=domain, checked=len(all_checks), total=total)
 
 
 def _dkim(
@@ -509,7 +507,14 @@ def _dkim(
     """Return the DKIM result for the report and the computed result (for the cross-check)."""
     adkim = record.adkim
     header_result = _header_dkim(header, from_domain, adkim)
-    computed = _computed_dkim(email, resolver, from_domain, adkim, settings.max_dkim_signatures)
+    checks = check_dkim_signatures(email, resolver, settings.max_dkim_signatures, from_domain)
+    computed = _computed_dkim(checks, len(email.dkim_signatures), from_domain, adkim)
+    # Every verified signature goes into the report, expired ones included, so the analyst
+    # can see why a signature present in the mail did not count.
+    signatures = [
+        DkimSignature(domain=c.domain, selector=c.selector, result=c.result, reason=c.error)
+        for c in checks
+    ]
 
     # A header result drives scoring: a saved .eml may have been re-encoded by the mail
     # client, which breaks the signature even though it was valid on arrival.
@@ -518,13 +523,14 @@ def _dkim(
     elif computed:
         result, domain, source = computed.result, computed.domain, "computed"
     else:
-        return DkimResult(), None
+        return DkimResult(signatures=signatures), None
     return (
         DkimResult(
             result=result,
             signing_domain=domain,
             aligned=_is_aligned(domain, from_domain, adkim),
             source=source,
+            signatures=signatures,
         ),
         computed,
     )

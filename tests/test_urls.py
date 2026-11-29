@@ -86,8 +86,11 @@ def test_link_over_the_configured_limit_is_skipped_but_counted(brands, settings)
     assert len(url_infos) == settings.max_urls  # -> urls_analyzed
     assert "http://203.0.113.66/login" not in {u.url for u in url_infos}
     # The skipped link was not checked, so its indicators are missing: exactly why the
-    # totals must be visible in the result.
-    assert {IndicatorId.URL_IP_HOST, IndicatorId.URL_NO_TLS}.isdisjoint({f.id for f in findings})
+    # totals must be visible in the result, and why the cut is an indicator of its own.
+    ids = {f.id for f in findings}
+    assert {IndicatorId.URL_IP_HOST, IndicatorId.URL_NO_TLS}.isdisjoint(ids)
+    limit = next(f for f in findings if f.id == IndicatorId.URL_LIMIT_EXCEEDED)
+    assert limit.evidence == "checked 500 of 501 URLs"
 
 
 def test_total_equals_analyzed_under_the_limit(brands, settings):
@@ -95,6 +98,7 @@ def test_total_equals_analyzed_under_the_limit(brands, settings):
     url_infos, findings, total = urls.analyze(parse_bytes(raw, file_name="t.eml"), brands, settings)
     assert total == len(url_infos) == 2
     assert IndicatorId.URL_IP_HOST in {f.id for f in findings}
+    assert IndicatorId.URL_LIMIT_EXCEEDED not in {f.id for f in findings}
 
 
 def test_url_info_contract(brands, settings):

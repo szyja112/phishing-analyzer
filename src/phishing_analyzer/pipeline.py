@@ -1,0 +1,172 @@
+"""The whole analysis of one email: analyze(path, options) -> AnalysisResult.
+
+This module knows nothing about argparse or output formats, so a later GUI or another tool can
+reuse it directly. cli.py only parses arguments, calls analyze() and renders the result.
+"""
+
+import importlib.resources
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal, TypeVar
+
+import yaml
+
+from phishing_analyzer import scoring
+from phishing_analyzer.analyzers import attachments, auth, content, headers, urls
+from phishing_analyzer.dns_resolver import DnsResolver
+from phishing_analyzer.domains import Brand, load_brands
+from phishing_analyzer.excerpt import make_excerpt
+from phishing_analyzer.models import (
+    Address,
+    AnalysisResult,
+    AuthenticationResult,
+    Finding,
+    InputInfo,
+    MessageInfo,
+)
+from phishing_analyzer.parser import ParsedEmail, parse_file
+
+logger = logging.getLogger(__name__)
+
+# The default rules ship inside the package (package data in pyproject.toml), so the result
+# does not depend on the folder the tool is started from. Another file only via --config.
+DEFAULT_RULES = importlib.resources.files("phishing_analyzer").joinpath("rules.yaml")
+
+
+class ConfigError(Exception):
+    """The rules file cannot be read or is invalid. Maps to exit code 1."""
+
+
+@dataclass(frozen=True)
+class AnalyzeOptions:
+    config_path: Path | None = None  # None = the rules.yaml shipped with the package
+    offline: bool = False
+    ai_mode: Literal["off", "auto", "always"] = "auto"  # used from milestone 6
+    include_excerpt: bool = False
+
+
+@dataclass(frozen=True)
+class Config:
+    """rules.yaml turned into ready-to-use settings for every part of the analysis."""
+
+    max_file_bytes: int
+    excerpt_chars: int
+    dns_timeout_seconds: float
+    brands: tuple[Brand, ...]
+    auth: auth.AuthSettings
+    urls: urls.UrlSettings
+    content_rules: tuple[content.KeywordRule, ...]
+    attachments: attachments.AttachmentSettings
+    scoring: scoring.ScoringSettings
+
+
+def load_config(path: Path | None = None) -> Config:
+    """Read and validate the rules file. Raises ConfigError with a readable message."""
+    try:
+        text = (
+            path.read_text(encoding="utf-8") if path else DEFAULT_RULES.read_text(encoding="utf-8")
+        )
+    except OSError as exc:
+        raise ConfigError(f"cannot read config file: {path}") from exc
+    try:
+        rules = yaml.safe_load(text)
+        limits = rules["limits"]
+        return Config(
+            max_file_bytes=int(limits["max_file_bytes"]),
+            excerpt_chars=int(limits["excerpt_chars"]),
+            dns_timeout_seconds=float(rules["auth"]["dns_timeout_seconds"]),
+            brands=load_brands(rules["brands"]),
+            auth=auth.AuthSettings.from_config(rules["auth"]),
+            urls=urls.UrlSettings.from_config(rules["urls"], limits),
+            content_rules=content.load_rules(rules["content"]),
+            attachments=attachments.AttachmentSettings.from_config(rules["attachments"]),
+            scoring=scoring.ScoringSettings.from_config(rules),
+        )
+    except (yaml.YAMLError, KeyError, TypeError, ValueError) as exc:
+        # A wrong config is a usage problem (exit 1), not a bug in the tool (exit 2).
+        raise ConfigError(f"invalid config: {type(exc).__name__}: {exc}") from exc
+
+
+T = TypeVar("T")
+
+
+def _run_analyzer(name: str, step: Callable[[], T], fallback: T, errors: list[str]) -> T:
+    """Run one analyzer; if it crashes, note it in `errors` and continue with `fallback`.
+
+    One broken check (for example on very unusual hostile input) must not cost the whole
+    result: the other checks still run and the analyst sees which one failed. Only the
+    exception type is recorded, because its message could contain text from the email.
+    """
+    try:
+        return step()
+    except Exception as exc:
+        logger.warning("analyzer %s failed: %s", name, type(exc).__name__)
+        errors.append(f"{name}: analyzer failed ({type(exc).__name__})")
+        return fallback
+
+
+def _message_info(email: ParsedEmail, excerpt: str | None) -> MessageInfo:
+    return MessageInfo(
+        subject=email.subject,
+        from_=Address(name=email.from_name, address=email.from_address),
+        reply_to=email.reply_to,
+        return_path=email.return_path,
+        message_id=email.message_id,
+        date=email.date,
+        excerpt=excerpt,
+    )
+
+
+def analyze(path: Path, options: AnalyzeOptions | None = None) -> AnalysisResult:
+    """Analyze one .eml file. Raises InputError (bad file) or ConfigError (bad rules)."""
+    options = options or AnalyzeOptions()
+    config = load_config(options.config_path)
+    email = parse_file(path, config.max_file_bytes)
+    errors = list(email.errors)  # parser problems first, then analyzer problems
+    resolver = DnsResolver(timeout=config.dns_timeout_seconds, offline=options.offline)
+
+    header_findings: list[Finding] = _run_analyzer(
+        "headers", lambda: headers.analyze(email, config.brands), [], errors
+    )
+    authentication, auth_findings = _run_analyzer(
+        "auth",
+        lambda: auth.analyze(email, resolver, config.auth, options.offline),
+        (AuthenticationResult(), []),
+        errors,
+    )
+    url_infos, url_findings, urls_total = _run_analyzer(
+        "urls", lambda: urls.analyze(email, config.brands, config.urls), ([], [], 0), errors
+    )
+    content_findings: list[Finding] = _run_analyzer(
+        "content", lambda: content.analyze(email, config.content_rules), [], errors
+    )
+    attachment_infos, attachment_findings = _run_analyzer(
+        "attachments",
+        lambda: attachments.analyze(email, config.attachments),
+        ([], []),
+        errors,
+    )
+
+    scored = scoring.score(
+        header_findings + auth_findings + url_findings + content_findings + attachment_findings,
+        authentication,
+        config.scoring,
+    )
+    excerpt = make_excerpt(email, config.excerpt_chars) if options.include_excerpt else None
+    return AnalysisResult(
+        input=InputInfo(file=email.file_name, sha256=email.sha256, size_bytes=email.size_bytes),
+        message=_message_info(email, excerpt),
+        authentication=authentication,
+        urls=url_infos,
+        urls_total=urls_total,
+        urls_analyzed=len(url_infos),
+        attachments=attachment_infos,
+        indicators=scored.indicators,
+        score=scored.score,
+        verdict=scored.verdict,
+        recommended_action=scored.recommended_action,
+        ai_analysis=None,  # the advisory AI layer comes in milestone 6
+        errors=errors,
+    )

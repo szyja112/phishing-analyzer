@@ -274,12 +274,15 @@ def test_dkim_pass_with_runtime_key(dkim_key):
     )
     result, findings = _run(raw, resolver=resolver)
 
-    assert result.dkim.model_dump() == {
+    assert result.dkim.model_dump(exclude={"signatures"}) == {
         "result": "pass",
         "signing_domain": "example.com",
         "aligned": True,
         "source": "computed",
     }
+    assert [s.model_dump() for s in result.dkim.signatures] == [
+        {"domain": "example.com", "selector": "test", "result": "pass", "reason": None}
+    ]
     assert result.dmarc.result == "pass"
     assert result.dmarc.dkim_aligned is True
     assert result.dmarc.confidence == "high"  # decided by DKIM, not by a guessed IP
@@ -367,12 +370,19 @@ def test_two_signatures_one_bad_is_a_pass(dkim_key):
         ("example.com", "test", "pass"),
     ]
     result, findings = auth.analyze(email, resolver, SETTINGS, offline=False)
-    assert result.dkim.model_dump() == {
+    assert result.dkim.model_dump(exclude={"signatures"}) == {
         "result": "pass",
         "signing_domain": "example.com",  # taken from the signature that passed
         "aligned": True,
         "source": "computed",
     }
+    # Both signatures are listed in the report, in verification order (the one aligned with
+    # From first), the bad one with its reason.
+    assert [(s.domain, s.result) for s in result.dkim.signatures] == [
+        ("example.com", "pass"),
+        ("example.net", "fail"),
+    ]
+    assert "missing public key" in result.dkim.signatures[1].reason
     assert IndicatorId.DKIM_FAIL not in _ids(findings)
 
 
@@ -513,12 +523,15 @@ def test_all_signatures_expired_and_no_header_is_none(dkim_key):
     checks = auth.check_dkim_signatures(email, FakeResolver(), 5)
     assert [c.result for c in checks] == ["expired", "expired"]
     result, findings = auth.analyze(email, FakeResolver(), SETTINGS, offline=False)
-    assert result.dkim.model_dump() == {
+    assert result.dkim.model_dump(exclude={"signatures"}) == {
         "result": "none",
         "signing_domain": None,
         "aligned": False,
         "source": "none",
     }
+    # DKIM is "none", but the report still shows the two signatures and why they were skipped.
+    assert [s.result for s in result.dkim.signatures] == ["expired", "expired"]
+    assert result.dkim.signatures[0].reason.startswith("expired: signature valid until")
     assert IndicatorId.DKIM_FAIL not in _ids(findings)
 
 

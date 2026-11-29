@@ -35,6 +35,20 @@ thresholds:
 # (confirmed malicious reputation, added with the optional reputation module).
 hard_override: []
 
+scoring:
+  # SPF_FAIL, SPF_SOFTFAIL and DMARC_FAIL with confidence "low" (sender IP guessed from a
+  # Received header) count with weight x factor, rounded down: 20 -> 10, 25 -> 12.
+  # A guessed result must not weigh as much as one written by the receiving server.
+  low_confidence_factor: 0.5
+  # What the analyst should do, by rule-based verdict. Values: none, manual_review,
+  # report_to_user, block_sender, block_domain, escalate_l2.
+  # "suspicious" -> manual_review: the rules alone could not decide, so an L1 analyst checks
+  # the mail by hand. escalate_l2 is kept for confirmed incidents, not for every doubt.
+  recommended_actions:
+    clean: none
+    suspicious: manual_review
+    phishing: block_sender
+
 indicators:
   # --- Authentication -------------------------------------------------------------------
   SPF_FAIL:
@@ -120,6 +134,10 @@ indicators:
     category: url
     weight: 5
     description: The link uses plain http instead of https.
+  URL_LIMIT_EXCEEDED:
+    category: url
+    weight: 10
+    description: The mail has more links than the analysis limit, so some links were not checked.
   DOMAIN_YOUNG:
     category: url
     weight: 25

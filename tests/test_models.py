@@ -46,6 +46,7 @@ def test_top_level_key_order_matches_contract():
         "indicators",
         "score",
         "verdict",
+        "recommended_action",
         "ai_analysis",
         "errors",
     ]

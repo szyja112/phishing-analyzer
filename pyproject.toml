@@ -26,6 +26,9 @@ dev = [
     "ruff",
     # Only used to generate throwaway DKIM keys inside tests; never imported from src/.
     "rsa",
+    # The packaging test builds a wheel without network (--no-build-isolation); bdist_wheel
+    # is built into setuptools only from 70.1 on.
+    "setuptools>=70.1",
 ]
 
 [project.scripts]
@@ -34,6 +37,10 @@ phishing-analyzer = "phishing_analyzer.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+# The default rules ship inside the package, so the tool finds them however it is installed.
+phishing_analyzer = ["rules.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

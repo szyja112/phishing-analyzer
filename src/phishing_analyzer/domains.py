@@ -135,6 +135,29 @@ def normalize_text(text: str) -> str:
     return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
 
 
+# ANSI escape sequences such as "\x1b[2J" (clear screen) or "\x1b[31m" (red). Printed in a
+# terminal they are commands, not text: a mail subject could wipe or fake the report.
+_ANSI_ESCAPE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b[@-Z\\-_]")
+
+
+def clean_text(text: str) -> str:
+    """Remove escape sequences and every control or format character; keep one line.
+
+    Used for every email-derived value that a person will read. Unicode category "C" covers
+    control characters (\\x00-\\x1f, \\x7f, \\x1b...) and format characters such as the
+    right-to-left override used to disguise file names. Line breaks and tabs become spaces, so
+    one header value can never start a fake new report line.
+    """
+    text = _ANSI_ESCAPE.sub("", text)
+    kept: list[str] = []
+    for ch in text:
+        if ch in "\t\n\r":
+            kept.append(" ")
+        elif unicodedata.category(ch)[0] != "C":
+            kept.append(ch)
+    return " ".join("".join(kept).split())
+
+
 def contains_keyword(normalized_text: str, keyword: str) -> bool:
     """Whole-word match on normalized text, so "ing" does not match inside "marketing"."""
     pattern = r"(?<![a-z0-9])" + re.escape(keyword) + r"(?![a-z0-9])"

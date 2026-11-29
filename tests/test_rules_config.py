@@ -1,19 +1,11 @@
-from pathlib import Path
-
 import pytest
-import yaml
 
 from phishing_analyzer.analyzers.content import MIN_STEM_LENGTH, STEM_MARK
 from phishing_analyzer.domains import normalize_text, org_domain
 from phishing_analyzer.models import IndicatorId
 
-RULES_PATH = Path(__file__).resolve().parents[1] / "config" / "rules.yaml"
+# `rules` comes from conftest.py: the shipped rules.yaml.
 ALLOWED_CATEGORIES = {"auth", "headers", "url", "content", "attachment"}
-
-
-@pytest.fixture(scope="module")
-def rules() -> dict:
-    return yaml.safe_load(RULES_PATH.read_text(encoding="utf-8"))
 
 
 def test_every_indicator_id_has_a_rule_and_vice_versa(rules):

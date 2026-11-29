@@ -1,18 +1,23 @@
 """Command-line entry point: argument parsing, rendering and exit codes only.
 
-All analysis logic lives in pipeline.py (milestone 5), so it can be reused without the CLI.
+All analysis logic lives in pipeline.py, so it can be reused without the CLI.
 Results go to stdout or --output; logs and warnings go to stderr.
 """
 
 import argparse
 import logging
+import os
 import sys
 from enum import IntEnum
 from pathlib import Path
 from typing import NoReturn
 
 from phishing_analyzer import __version__
-from phishing_analyzer.models import Verdict
+from phishing_analyzer.models import AnalysisResult, Verdict
+from phishing_analyzer.parser import InputError
+from phishing_analyzer.pipeline import AnalyzeOptions, ConfigError, analyze
+from phishing_analyzer.report.json_report import render_json, render_jsonl
+from phishing_analyzer.report.text import render_text
 
 logger = logging.getLogger("phishing_analyzer")
 
@@ -78,8 +83,8 @@ def build_parser() -> argparse.ArgumentParser:
     analyze.add_argument(
         "--config",
         type=Path,
-        default=Path("config/rules.yaml"),
-        help="rules file (default: config/rules.yaml)",
+        default=None,
+        help="rules file (default: the rules.yaml installed with the package)",
     )
     analyze.add_argument(
         "--offline",
@@ -100,16 +105,53 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _render(result: AnalysisResult, output_format: str, to_terminal: bool) -> str:
+    if output_format == "json":
+        return render_json(result)
+    if output_format == "jsonl":
+        return render_jsonl(result)
+    # Colors only for a person looking at a terminal, never in files or pipes,
+    # and never when the user asked for none (https://no-color.org).
+    use_color = to_terminal and "NO_COLOR" not in os.environ
+    return render_text(result, color=use_color)
+
+
+def _write(text: str, output: Path | None, append: bool) -> None:
+    if output is None:
+        # Redirected stdout on Windows may default to the local code page (e.g. cp1250),
+        # where some characters of a subject cannot be encoded. UTF-8 always can.
+        if hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(encoding="utf-8")
+        sys.stdout.write(text)
+        return
+    # jsonl is an event log read by Wazuh: each run adds one line. text and json are one
+    # report each, so they replace the file. newline="\n" avoids CRLF on Windows.
+    with output.open("a" if append else "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+
+
 def _run_analyze(args: argparse.Namespace) -> ExitCode:
-    file: Path = args.file
-    if not file.is_file():
-        logger.error("input file not found or not a regular file: %s", file)
+    options = AnalyzeOptions(
+        config_path=args.config,
+        offline=args.offline,
+        ai_mode=args.ai,
+        include_excerpt=args.include_excerpt,
+    )
+    try:
+        result = analyze(args.file, options)
+    except (InputError, ConfigError) as exc:
+        logger.error("%s", exc)
         return ExitCode.INPUT_ERROR
 
-    # The analysis pipeline arrives in milestone 5. Until then the CLI reports honestly
-    # that it cannot produce a result instead of printing a fake verdict.
-    logger.error("analysis pipeline is not implemented yet")
-    return ExitCode.INTERNAL_ERROR
+    to_terminal = args.output is None and sys.stdout.isatty()
+    text = _render(result, args.format, to_terminal)
+    try:
+        _write(text, args.output, append=args.format == "jsonl")
+    except OSError as exc:
+        logger.error("cannot write output file %s: %s", args.output, type(exc).__name__)
+        return ExitCode.INPUT_ERROR
+    # The exit code always follows the rule-based verdict, never the AI opinion.
+    return exit_code_for_verdict(result.verdict)
 
 
 def main(argv: list[str] | None = None) -> int:

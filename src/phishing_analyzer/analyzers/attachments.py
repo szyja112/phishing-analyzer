@@ -7,6 +7,7 @@ content type, size and SHA-256 hash.
 import unicodedata
 from dataclasses import dataclass
 
+from phishing_analyzer.domains import clean_text
 from phishing_analyzer.models import AttachmentInfo, Finding, IndicatorId, format_examples
 from phishing_analyzer.parser import ParsedAttachment, ParsedEmail
 
@@ -70,8 +71,9 @@ def _extensions(name: str) -> list[str]:
 
 def _describe(attachment: ParsedAttachment, trick: bool) -> str:
     name = attachment.filename or "(no file name)"
-    # Control characters could garble the report; the hiding characters are already noted.
-    printable = "".join(ch for ch in name if unicodedata.category(ch)[0] != "C")
+    # Escape sequences and control characters could garble the report; the hiding
+    # characters are already noted by `trick`.
+    printable = clean_text(name)
     text = f"{printable[:_MAX_NAME_IN_EVIDENCE]} ({attachment.content_type})"
     return text + (" [name uses a hiding trick]" if trick else "")
 

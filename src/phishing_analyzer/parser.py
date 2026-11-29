@@ -78,14 +78,16 @@ def parse_file(path: Path, max_bytes: int) -> ParsedEmail:
     """Read and parse an .eml file. Raises InputError if it cannot be analyzed."""
     try:
         if not path.is_file():
-            raise InputError(f"input file not found or not a regular file: {path.name}")
+            # The path exactly as the user typed it, so a typo in a folder name is visible.
+            # This goes to stderr only; the result itself keeps just the file name.
+            raise InputError(f"input file not found or not a regular file: {path}")
         size = path.stat().st_size
         # Checked before reading so a huge file is never loaded into memory.
         if size > max_bytes:
             raise InputError(f"input file is too large: {size} bytes (limit {max_bytes})")
         raw = path.read_bytes()
     except OSError as exc:
-        raise InputError(f"cannot read input file: {path.name}") from exc
+        raise InputError(f"cannot read input file: {path}") from exc
     return parse_bytes(raw, file_name=path.name)
 
 

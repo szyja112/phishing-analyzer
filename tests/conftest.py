@@ -7,15 +7,16 @@ import pytest
 import rsa
 import yaml
 
+import phishing_analyzer
 from phishing_analyzer.domains import load_brands
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
-RULES_PATH = Path(__file__).resolve().parents[1] / "config" / "rules.yaml"
+RULES_PATH = Path(phishing_analyzer.__file__).resolve().parent / "rules.yaml"
 
 
 @pytest.fixture(scope="session")
 def rules() -> dict:
-    """The real config/rules.yaml, so tests check the shipped lists, not invented ones."""
+    """The shipped rules.yaml, so tests check the real lists, not invented ones."""
     return yaml.safe_load(RULES_PATH.read_text(encoding="utf-8"))
 
 

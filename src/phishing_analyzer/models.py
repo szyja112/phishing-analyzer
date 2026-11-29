@@ -18,7 +18,7 @@ SCHEMA_VERSION = "1.0"
 class IndicatorId(StrEnum):
     """Stable indicator IDs. SIEM rules match on these strings, so never rename them casually.
 
-    Weights, categories and descriptions live in config/rules.yaml, not here.
+    Weights, categories and descriptions live in rules.yaml, not here.
     """
 
     # Authentication
@@ -43,6 +43,7 @@ class IndicatorId(StrEnum):
     URL_USERINFO_AT = "URL_USERINFO_AT"
     URL_MANY_SUBDOMAINS = "URL_MANY_SUBDOMAINS"
     URL_NO_TLS = "URL_NO_TLS"
+    URL_LIMIT_EXCEEDED = "URL_LIMIT_EXCEEDED"
     DOMAIN_YOUNG = "DOMAIN_YOUNG"
     BODY_PASSWORD_FORM = "BODY_PASSWORD_FORM"  # noqa: S105 - indicator ID, not a password
     # Content (wording)
@@ -59,6 +60,8 @@ class IndicatorId(StrEnum):
 
 
 Verdict = Literal["clean", "suspicious", "phishing"]
+# From least to most severe; used to tell whether the AI suggests a MORE severe verdict.
+VERDICT_SEVERITY: dict[str, int] = {"clean": 0, "suspicious": 1, "phishing": 2}
 
 # "header" = read from headers added by the receiving server, "computed" = checked by this
 # tool, "none" = no data at all.
@@ -73,7 +76,11 @@ DmarcResultValue = Literal["pass", "fail", "none", "temperror"]
 # Received header. It is a property of a valid result, not an error. None = no result.
 AuthConfidence = Literal["high", "low"]
 
-RecommendedAction = Literal["none", "report_to_user", "block_sender", "block_domain", "escalate_l2"]
+# manual_review = an L1 analyst checks the mail by hand (the rules could not decide);
+# escalate_l2 is kept for confirmed incidents that need a deeper investigation.
+RecommendedAction = Literal[
+    "none", "manual_review", "report_to_user", "block_sender", "block_domain", "escalate_l2"
+]
 Confidence = Literal["low", "medium", "high"]
 
 
@@ -153,11 +160,22 @@ class SpfResult(ContractModel):
     confidence: AuthConfidence | None = None
 
 
+class DkimSignature(ContractModel):
+    """One DKIM-Signature header as this tool verified it (full json output only)."""
+
+    domain: str | None = None  # d= tag
+    selector: str | None = None  # s= tag
+    # "expired": the x= time has passed, so it cannot be judged any more; not counted as fail.
+    result: Literal["pass", "fail", "temperror", "expired"]
+    reason: str | None = None  # why it did not pass
+
+
 class DkimResult(ContractModel):
     result: DkimResultValue = "none"
     signing_domain: str | None = None
     aligned: bool = False
     source: AuthSource = "none"
+    signatures: list[DkimSignature] = Field(default_factory=list)
 
 
 class DmarcResult(ContractModel):
@@ -230,6 +248,8 @@ class AnalysisResult(ContractModel):
     indicators: list[Indicator] = Field(default_factory=list)
     score: int = Field(ge=0, le=100)
     verdict: Verdict
+    # Follows the rule-based verdict (mapping in rules.yaml), never the AI.
+    recommended_action: RecommendedAction = "none"
     ai_analysis: AiAnalysis | None = None
     errors: list[str] = Field(default_factory=list)
 
@@ -246,6 +266,7 @@ class JsonlEvent(ContractModel):
     message_id: str | None = None
     verdict: Verdict
     score: int = Field(ge=0, le=100)
+    recommended_action: RecommendedAction = "none"
     from_domain: str | None = None
     subject: str | None = None
     indicators: list[IndicatorId] = Field(default_factory=list)
@@ -253,6 +274,9 @@ class JsonlEvent(ContractModel):
     # hides its malicious link behind hundreds of harmless ones stands out in the SIEM.
     url_count: int = Field(ge=0)
     attachment_count: int = Field(ge=0)
+    # Problems during the analysis (broken encoding, a failed check). A SIEM rule can treat a
+    # "clean" verdict with errors differently from a clean verdict without them.
+    error_count: int = Field(default=0, ge=0)
     ai_used: bool = False
     ai_suggested_verdict: Verdict | None = None
     # True only when the AI suggests a MORE severe verdict than the rules. Always a boolean

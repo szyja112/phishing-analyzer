@@ -1,21 +1,12 @@
-from pathlib import Path
-
 import pytest
-import yaml
 
 from phishing_analyzer.analyzers import headers
-from phishing_analyzer.domains import load_brands, org_domain
+from phishing_analyzer.domains import org_domain
 from phishing_analyzer.models import IndicatorId
 from phishing_analyzer.parser import parse_bytes, parse_file
 
-RULES_PATH = Path(__file__).resolve().parents[1] / "config" / "rules.yaml"
+# `brands` comes from conftest.py: the brand list of the shipped rules.yaml.
 LIMIT = 25 * 1024 * 1024
-
-
-@pytest.fixture(scope="module")
-def brands():
-    rules = yaml.safe_load(RULES_PATH.read_text(encoding="utf-8"))
-    return load_brands(rules["brands"])
 
 
 def _ids(findings) -> set[IndicatorId]:
