@@ -43,16 +43,29 @@ LEGIT = DATA / "legit_domains.txt"
 # Measure 2, flagged: the link would get URL_BRAND_LOOKALIKE or URL_PUNYCODE, i.e. the report
 # warns about it in some way even when the brand itself is not recognized.
 #
-# Baseline before the OSA / context-gate change, 81604 variants:
-#   look-alike: 11.97% overall, 63.0% average per fuzzer (transposition 0%, homoglyph 7.1%)
-#   flagged:    98.1% overall, 73.5% average per fuzzer (homoglyph 99.3% thanks to
-#               URL_PUNYCODE; transposition 0%, subdomain 22%)
-#   false alarms: 12 of 64 legitimate domains
-BASELINE_LOOKALIKE_OVERALL = 0.119
-BASELINE_LOOKALIKE_AVERAGE = 0.629
-BASELINE_FLAGGED_OVERALL = 0.980
-BASELINE_FLAGGED_AVERAGE = 0.734
-BASELINE_FALSE_ALARMS = 12
+# History (81604 variants, 64 legitimate domains):
+#
+# 1) Before the OSA / context-gate change:
+#    look-alike: 11.97% overall, 63.0% per fuzzer (transposition 0%, homoglyph 7.1%)
+#    flagged:    98.1% overall, 73.5% per fuzzer (homoglyph 99.3% via URL_PUNYCODE)
+#    false alarms: 12 (no gate existed)
+#
+# 2) After OSA distance, 2 typos for 8+ letters, typos in hyphen tokens and the context gate:
+#    look-alike, gate open:  77.0% overall, 76.3% per fuzzer (transposition 89.2%,
+#                            homoglyph 76.6%, subdomain 37.9%)
+#    look-alike, gate closed: 0.1% overall, 3.6% per fuzzer: in a mail that names no brand
+#                            and has no lure, typo matches are rejected on purpose
+#    flagged, gate open:     98.6% overall, 81.9% per fuzzer
+#    false alarms: 1 with the gate closed (google-sheets-tips: an exact token, not a typo),
+#                  12 with the gate open (the same ordinary words as before)
+#
+# The asserts hold the numbers of the latest step, rounded down at the printed precision.
+BASELINE_LOOKALIKE_OVERALL = 0.769
+BASELINE_LOOKALIKE_AVERAGE = 0.762
+BASELINE_FLAGGED_OVERALL = 0.985
+BASELINE_FLAGGED_AVERAGE = 0.818
+BASELINE_FALSE_ALARMS = 1  # gate closed: a normal mail
+BASELINE_FALSE_ALARMS_GATE_OPEN = 12
 
 URL_FLAGS = {IndicatorId.URL_BRAND_LOOKALIKE, IndicatorId.URL_PUNYCODE}
 
@@ -92,6 +105,7 @@ def test_false_alarms_on_legitimate_domains(brands):
     for line in opened:
         print(f"  {line}")
     assert len(closed) <= BASELINE_FALSE_ALARMS
+    assert len(opened) <= BASELINE_FALSE_ALARMS_GATE_OPEN
 
 
 @pytest.mark.measurement
