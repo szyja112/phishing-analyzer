@@ -1,0 +1,77 @@
+# Domains that must NOT be reported as brand look-alikes. Used to count false alarms in
+# tests/test_typosquat_measurement.py. One domain per line; "#" starts a comment.
+#
+# This list is not a whitelist and does not change the tool's behavior: it only measures it.
+
+# --- Ordinary words close to a brand label (found while planning the change) ------------
+apply.example
+ample.example
+minted.example
+tinted.example
+vented.example
+impost.example
+allegra.example
+goggle.example
+olaf.example
+marketing-tools.example
+office-supplies.example
+apples.example
+pinpost.example
+netfix.example
+google-sheets-tips.example
+
+# --- Domains believed to belong to a listed brand but NOT on its whitelist ---------------
+# Verify ownership before adding any of them to the brand list in rules.yaml.
+googleapis.com
+paypalobjects.com
+allegrolokalnie.pl
+vintedgo.com
+santanderbank.com
+
+# --- Brand domains that ARE on the whitelist (must never be flagged) ----------------------
+pkobp.pl
+ipko.pl
+mbank.pl
+inpost.pl
+allegro.pl
+podatki.gov.pl
+microsoft.com
+sharepoint.com
+facebookmail.com
+
+# --- Popular Polish and international sites -----------------------------------------------
+onet.pl
+wp.pl
+interia.pl
+gazeta.pl
+o2.pl
+ceneo.pl
+empik.com
+mediaexpert.pl
+x-kom.pl
+morele.net
+pracuj.pl
+otomoto.pl
+otodom.pl
+booking.com
+wikipedia.org
+github.com
+gitlab.com
+stackoverflow.com
+amazon.com
+ebay.com
+linkedin.com
+youtube.com
+instagram.com
+twitter.com
+reddit.com
+zoom.us
+dropbox.com
+adobe.com
+spotify.com
+slack.com
+cloudflare.com
+mozilla.org
+python.org
+ubuntu.com
+debian.org

@@ -44,7 +44,10 @@ phishing_analyzer = ["rules.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra"
+# The dnstwist measurement checks ~80 000 variants (over a minute), too slow for every run.
+# Run it on purpose with: pytest -m measurement -s
+addopts = "-ra -m 'not measurement'"
+markers = ["measurement: slow detection measurement on the dnstwist data"]
 
 [tool.ruff]
 line-length = 100
