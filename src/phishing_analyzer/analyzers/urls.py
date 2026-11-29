@@ -10,12 +10,13 @@ from urllib.parse import urlsplit
 from bs4 import BeautifulSoup
 
 from phishing_analyzer.domains import (
+    NO_CONTEXT_CHECK,
     Brand,
+    LookalikeContext,
     defang_host,
     defang_url,
     is_brand_domain,
-    levenshtein,
-    normalize_confusables,
+    lookalike_evidence,
     normalize_host,
     org_domain,
 )
@@ -26,8 +27,6 @@ logger = logging.getLogger(__name__)
 
 # Display text can be long attacker-controlled text; the report keeps only the start of it.
 _MAX_DISPLAY_TEXT = 200
-# Edit distance 1 on short names gives too many accidental hits ("olx" vs "ola").
-_MIN_LABEL_FOR_EDIT_DISTANCE = 5
 
 
 @dataclass(frozen=True)
@@ -57,19 +56,24 @@ class UrlSettings:
 
 
 def analyze(
-    email: ParsedEmail, brands: Sequence[Brand], settings: UrlSettings
+    email: ParsedEmail,
+    brands: Sequence[Brand],
+    settings: UrlSettings,
+    context: LookalikeContext = NO_CONTEXT_CHECK,
 ) -> tuple[list[UrlInfo], list[Finding], int]:
     """Return (analyzed URLs, findings, number of distinct URLs found in total).
 
     The total is larger than len(analyzed URLs) only when max_urls cut the list; it goes to
     urls_total in the result so the skipped part is visible to the analyst.
+    `context` decides whether typo matches of a brand count (see domains.LookalikeContext);
+    pipeline.py always passes the real context of the mail.
     """
     links, has_password_form, total = _extract_links(email, settings.max_urls)
 
     urls: list[UrlInfo] = []
     examples: dict[IndicatorId, list[str]] = {}
     for url, display_text in links:
-        info, url_examples = _check_url(url, display_text, brands, settings)
+        info, url_examples = _check_url(url, display_text, brands, settings, context)
         urls.append(info)
         for indicator, example in url_examples:
             examples.setdefault(indicator, []).append(example)
@@ -195,31 +199,6 @@ def _ascii_host(host: str) -> str:
         return host
 
 
-def _brand_lookalike(host: str, brands: Sequence[Brand]) -> Brand | None:
-    """The brand this host imitates, or None.
-
-    Every label except the last one (the TLD) is checked, so both "pkobp-login.test" and
-    "pkobp.pl.evil.test" are caught. A label matches a brand label when, after mapping
-    look-alike characters, it is equal to it, contains it as a token between hyphens, or is
-    one typo away from it (edit distance 1, long names only).
-    """
-    labels = [normalize_confusables(label) for label in host.split(".")[:-1]]
-    for brand in brands:
-        if is_brand_domain(host, brand):
-            continue  # the brand's own domain is not a look-alike of itself
-        for label in labels:
-            tokens = re.split(r"[-_]", label)
-            for brand_label in brand.lookalike_labels:
-                if label == brand_label or brand_label in tokens:
-                    return brand
-                if (
-                    len(brand_label) >= _MIN_LABEL_FOR_EDIT_DISTANCE
-                    and levenshtein(label, brand_label) == 1
-                ):
-                    return brand
-    return None
-
-
 # The visible link text names a domain: "www.pkobp.pl", "https://pkobp.pl/login", "pkobp.pl".
 _TEXT_DOMAIN = re.compile(
     r"^(?:https?://)?((?:[a-z0-9-]+\.)+[a-z]{2,})(?:[:/?#]\S*)?$", re.IGNORECASE
@@ -252,7 +231,11 @@ def _text_mismatch(
 
 
 def _check_url(
-    url: str, display_text: str | None, brands: Sequence[Brand], settings: UrlSettings
+    url: str,
+    display_text: str | None,
+    brands: Sequence[Brand],
+    settings: UrlSettings,
+    context: LookalikeContext = NO_CONTEXT_CHECK,
 ) -> tuple[UrlInfo, list[tuple[IndicatorId, str]]]:
     defanged = defang_url(url)
     scheme, host, userinfo = _host_of(url)
@@ -279,14 +262,9 @@ def _check_url(
                 subdomain_labels = host[: -len(org) - 1].count(".") + 1
                 if subdomain_labels > settings.max_subdomains:
                     flags.append((IndicatorId.URL_MANY_SUBDOMAINS, defanged))
-            brand = _brand_lookalike(host, brands)
-            if brand:
-                flags.append(
-                    (
-                        IndicatorId.URL_BRAND_LOOKALIKE,
-                        f"{defang_host(host)} imitates '{brand.name}'",
-                    )
-                )
+            lookalike = lookalike_evidence(host, brands, context)
+            if lookalike:
+                flags.append((IndicatorId.URL_BRAND_LOOKALIKE, lookalike[1]))
         if scheme == "http":
             flags.append((IndicatorId.URL_NO_TLS, defanged))
         mismatch = _text_mismatch(display_text, host, brands, settings)

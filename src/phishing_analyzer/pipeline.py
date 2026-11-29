@@ -16,17 +16,24 @@ import yaml
 from phishing_analyzer import scoring
 from phishing_analyzer.analyzers import attachments, auth, content, headers, urls
 from phishing_analyzer.dns_resolver import DnsResolver
-from phishing_analyzer.domains import Brand, load_brands
+from phishing_analyzer.domains import (
+    Brand,
+    LookalikeContext,
+    contains_keyword,
+    load_brands,
+    normalize_text,
+)
 from phishing_analyzer.excerpt import make_excerpt
 from phishing_analyzer.models import (
     Address,
     AnalysisResult,
     AuthenticationResult,
     Finding,
+    IndicatorId,
     InputInfo,
     MessageInfo,
 )
-from phishing_analyzer.parser import ParsedEmail, parse_file
+from phishing_analyzer.parser import ParsedEmail, parse_file, visible_text
 
 logger = logging.getLogger(__name__)
 
@@ -107,6 +114,32 @@ def _run_analyzer(name: str, step: Callable[[], T], fallback: T, errors: list[st
         return fallback
 
 
+# Wording that pushes the reader to act. With one of these, a typo of a brand name in a link
+# or sender domain counts even if the mail never names the brand.
+LURE_INDICATORS = (
+    IndicatorId.CREDENTIAL_REQUEST,
+    IndicatorId.PAYMENT_REQUEST,
+    IndicatorId.URGENCY_LANGUAGE,
+)
+
+
+def lookalike_context(
+    email: ParsedEmail, brands: tuple[Brand, ...], content_findings: list[Finding]
+) -> LookalikeContext:
+    """What the mail says about itself: which brands it names and which lures it uses."""
+    # Display name + subject + plain and HTML text (link texts included), normalized the same
+    # way as the brand keywords.
+    text = normalize_text(" ".join([email.from_name or "", visible_text(email)]))
+    mentioned = frozenset(
+        brand.name
+        for brand in brands
+        if any(contains_keyword(text, keyword) for keyword in brand.keywords)
+    )
+    found = {finding.id for finding in content_findings}
+    lures = tuple(indicator.value for indicator in LURE_INDICATORS if indicator in found)
+    return LookalikeContext(mentioned_brands=mentioned, lures=lures)
+
+
 def _message_info(email: ParsedEmail, excerpt: str | None) -> MessageInfo:
     return MessageInfo(
         subject=email.subject,
@@ -127,8 +160,14 @@ def analyze(path: Path, options: AnalyzeOptions | None = None) -> AnalysisResult
     errors = list(email.errors)  # parser problems first, then analyzer problems
     resolver = DnsResolver(timeout=config.dns_timeout_seconds, offline=options.offline)
 
+    # Wording first: its result is part of the context that decides whether typo matches of a
+    # brand (in links and sender domains) count.
+    content_findings: list[Finding] = _run_analyzer(
+        "content", lambda: content.analyze(email, config.content_rules), [], errors
+    )
+    context = lookalike_context(email, config.brands, content_findings)
     header_findings: list[Finding] = _run_analyzer(
-        "headers", lambda: headers.analyze(email, config.brands), [], errors
+        "headers", lambda: headers.analyze(email, config.brands, context), [], errors
     )
     authentication, auth_findings = _run_analyzer(
         "auth",
@@ -137,10 +176,10 @@ def analyze(path: Path, options: AnalyzeOptions | None = None) -> AnalysisResult
         errors,
     )
     url_infos, url_findings, urls_total = _run_analyzer(
-        "urls", lambda: urls.analyze(email, config.brands, config.urls), ([], [], 0), errors
-    )
-    content_findings: list[Finding] = _run_analyzer(
-        "content", lambda: content.analyze(email, config.content_rules), [], errors
+        "urls",
+        lambda: urls.analyze(email, config.brands, config.urls, context),
+        ([], [], 0),
+        errors,
     )
     attachment_infos, attachment_findings = _run_analyzer(
         "attachments",

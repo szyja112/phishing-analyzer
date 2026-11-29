@@ -2,14 +2,18 @@ import pytest
 
 from phishing_analyzer.domains import (
     Brand,
+    LookalikeContext,
     contains_keyword,
     defang_url,
     domain_of_address,
+    find_lookalike,
     is_brand_domain,
-    levenshtein,
+    lookalike_evidence,
+    max_typo_distance,
     normalize_confusables,
     normalize_text,
     org_domain,
+    osa_distance,
 )
 
 
@@ -94,11 +98,100 @@ def test_contains_keyword_matches_whole_words_only():
 
 @pytest.mark.parametrize(
     ("a", "b", "distance"),
-    [("inpost", "inpost", 0), ("inpost", "inpots", 2), ("mbank", "mbanc", 1), ("", "abc", 3)],
+    [
+        ("inpost", "inpost", 0),
+        ("mbank", "mbanc", 1),  # substitution
+        ("inpost", "inpst", 1),  # deletion
+        ("inpost", "inposst", 1),  # insertion
+        ("pkobp", "pkopb", 1),  # swap of neighbours: 1 with OSA, 2 with Levenshtein
+        ("inpost", "inpots", 1),
+        ("microsoft", "micorsfot", 2),  # two swaps
+        ("", "abc", 3),
+        ("abc", "ca", 3),  # restricted: a swapped pair is not edited again
+    ],
 )
-def test_levenshtein(a, b, distance):
-    assert levenshtein(a, b) == distance
-    assert levenshtein(b, a) == distance
+def test_osa_distance(a, b, distance):
+    assert osa_distance(a, b) == distance
+    assert osa_distance(b, a) == distance
+
+
+@pytest.mark.parametrize(
+    ("label", "limit"),
+    [
+        ("olx", 0),
+        ("dhl", 0),
+        ("mbank", 1),
+        ("inpost", 1),
+        ("allegro", 1),
+        ("facebook", 2),
+        ("santander", 2),
+    ],
+)
+def test_max_typo_distance_depends_on_length(label, limit):
+    assert max_typo_distance(label) == limit
+
+
+# --- find_lookalike and the context gate -------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("host", "brand", "approximate"),
+    [
+        ("pkobp-login.test", "pko_bp", False),  # brand label as a token
+        ("pkobp.pl.evil.test", "pko_bp", False),  # brand domain as a subdomain
+        ("rnbank.test", "mbank", False),  # "rn" looks like "m": exact after mapping
+        ("pkopb.test", "pko_bp", True),  # swapped letters
+        ("pkopb-login.test", "pko_bp", True),  # typo inside a token
+        ("sanatnder.test", "santander", True),
+        ("micorsfot.test", "microsoft", True),  # two edits allowed for 8+ letters
+        ("minted.example", "vinted", True),  # an ordinary word, still a typo match
+    ],
+)
+def test_find_lookalike(brands, host, brand, approximate):
+    match = find_lookalike(host, brands)
+    assert match is not None
+    assert (match.brand.name, match.approximate) == (brand, approximate)
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "pkobp.pl",  # the brand itself
+        "dpl.example",  # "dpd" is 3 letters: exact only, no typo match
+        "microcosm.test",  # 3 edits from "microsoft"
+        "inpo.test",  # 2 edits from "inpost" (6 letters allow 1)
+    ],
+)
+def test_no_lookalike(brands, host):
+    assert find_lookalike(host, brands) is None
+
+
+def test_exact_match_does_not_need_context(brands):
+    evidence = lookalike_evidence("pkobp-login.test", brands, LookalikeContext())
+    assert evidence is not None
+    assert evidence[1] == "pkobp-login[.]test imitates 'pko_bp'"
+
+
+def test_typo_match_without_context_is_rejected(brands):
+    assert lookalike_evidence("minted.example", brands, LookalikeContext()) is None
+
+
+@pytest.mark.parametrize(
+    ("context", "reason"),
+    [
+        (LookalikeContext(mentioned_brands=frozenset({"vinted"})), "mail mentions the brand"),
+        (LookalikeContext(lures=("CREDENTIAL_REQUEST",)), "mail has CREDENTIAL_REQUEST"),
+    ],
+)
+def test_typo_match_with_context_is_accepted_and_explained(brands, context, reason):
+    brand, evidence = lookalike_evidence("minted.example", brands, context)
+    assert brand.name == "vinted"
+    assert evidence == f"minted[.]example imitates 'vinted' (typo match, accepted: {reason})"
+
+
+def test_mentioning_another_brand_does_not_open_the_gate(brands):
+    context = LookalikeContext(mentioned_brands=frozenset({"allegro"}))
+    assert lookalike_evidence("minted.example", brands, context) is None
 
 
 @pytest.mark.parametrize(

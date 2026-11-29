@@ -63,11 +63,11 @@ def test_colors_only_when_asked(fixture_path):
 def test_text_report_layout(fixture_path):
     report = render_text(analyze(fixture_path("parcel_fee_pl.eml"), OFFLINE))
     lines = report.splitlines()
-    assert lines[0] == "Verdict: PHISHING   score 80/100"
+    assert lines[0] == "Verdict: PHISHING   score 100/100"
     for section in (
         "Message",
         "Authentication",
-        "Indicators (5)",
+        "Indicators (6)",
         "URLs (1 found, 1 checked)",
         "Attachments (0)",
     ):

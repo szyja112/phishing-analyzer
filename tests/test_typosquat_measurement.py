@@ -18,8 +18,15 @@ from pathlib import Path
 
 import pytest
 
-from phishing_analyzer.analyzers.urls import UrlSettings, _brand_lookalike, _check_url
+from phishing_analyzer.analyzers.urls import UrlSettings, _check_url
+from phishing_analyzer.domains import NO_CONTEXT_CHECK, LookalikeContext, lookalike_evidence
 from phishing_analyzer.models import IndicatorId
+
+# A mail that names no brand and uses no lure: typo matches are rejected (the realistic case
+# for legitimate domains). The "open" context accepts every typo match: what the detector can
+# find when the mail gives a reason, comparable with the baseline measured before the gate.
+CLOSED = LookalikeContext()
+OPEN = NO_CONTEXT_CHECK
 
 DATA = Path(__file__).resolve().parent / "data"
 VARIANTS = DATA / "typosquat_variants.csv.gz"
@@ -66,16 +73,25 @@ def _rates(total: Counter, caught: Counter) -> tuple[float, float, dict[str, flo
     return overall, sum(shares.values()) / len(shares), shares
 
 
-def test_false_alarms_on_legitimate_domains(brands):
+def _false_alarms(brands, context: LookalikeContext) -> list[str]:
     flagged = []
     for domain in _legit_domains():
-        brand = _brand_lookalike(domain, brands)
-        if brand:
-            flagged.append(f"{domain} -> {brand.name}")
-    print(f"\nfalse alarms: {len(flagged)} of {len(_legit_domains())} legitimate domains")
-    for line in flagged:
+        evidence = lookalike_evidence(domain, brands, context)
+        if evidence:
+            flagged.append(f"{domain} -> {evidence[0].name}")
+    return flagged
+
+
+def test_false_alarms_on_legitimate_domains(brands):
+    closed, opened = _false_alarms(brands, CLOSED), _false_alarms(brands, OPEN)
+    total = len(_legit_domains())
+    print(f"\nfalse alarms, mail without brand name or lure: {len(closed)} of {total}")
+    for line in closed:
         print(f"  {line}")
-    assert len(flagged) <= BASELINE_FALSE_ALARMS
+    print(f"false alarms, gate open (worst case): {len(opened)} of {total}")
+    for line in opened:
+        print(f"  {line}")
+    assert len(closed) <= BASELINE_FALSE_ALARMS
 
 
 @pytest.mark.measurement
@@ -86,27 +102,31 @@ def test_detection_of_dnstwist_variants(brands):
         rows = [row for row in csv.DictReader(handle) if not _is_original(row["fuzzer"])]
 
     settings = UrlSettings()
-    total, lookalike, flagged = Counter(), Counter(), Counter()
+    total, lookalike, lookalike_closed, flagged = Counter(), Counter(), Counter(), Counter()
     for row in rows:
         host = f"{row['name']}.test"  # data has no suffix; .test is a reserved test TLD
         fuzzer = row["fuzzer"]
         total[fuzzer] += 1
-        if _brand_lookalike(host, brands) is not None:
+        if lookalike_evidence(host, brands, OPEN) is not None:
             lookalike[fuzzer] += 1
-        info, _ = _check_url(f"https://{host}/", None, brands, settings)
+            if lookalike_evidence(host, brands, CLOSED) is not None:
+                lookalike_closed[fuzzer] += 1
+        info, _ = _check_url(f"https://{host}/", None, brands, settings, OPEN)
         if URL_FLAGS & set(info.flags):
             flagged[fuzzer] += 1
 
     look_overall, look_average, look_shares = _rates(total, lookalike)
+    closed_overall, closed_average, closed_shares = _rates(total, lookalike_closed)
     flag_overall, flag_average, flag_shares = _rates(total, flagged)
     print(f"\n{sum(total.values())} variants")
-    print(f"  look-alike: {look_overall:.1%} overall, {look_average:.1%} average per fuzzer")
-    print(f"  flagged:    {flag_overall:.1%} overall, {flag_average:.1%} average per fuzzer")
-    print(f"  {'fuzzer':14} {'variants':>8} {'look-alike':>11} {'flagged':>9}")
+    print(f"  look-alike:          {look_overall:.1%} overall, {look_average:.1%} per fuzzer")
+    print(f"  look-alike, no lure: {closed_overall:.1%} overall, {closed_average:.1%} per fuzzer")
+    print(f"  flagged:             {flag_overall:.1%} overall, {flag_average:.1%} per fuzzer")
+    print(f"  {'fuzzer':14} {'variants':>8} {'look-alike':>11} {'no lure':>9} {'flagged':>9}")
     for fuzzer in sorted(total, key=lambda f: look_shares[f]):
         print(
             f"  {fuzzer:14} {total[fuzzer]:8} {look_shares[fuzzer]:11.1%}"
-            f" {flag_shares[fuzzer]:9.1%}"
+            f" {closed_shares[fuzzer]:9.1%} {flag_shares[fuzzer]:9.1%}"
         )
 
     assert look_overall >= BASELINE_LOOKALIKE_OVERALL

@@ -2,6 +2,7 @@ import pytest
 
 from phishing_analyzer.analyzers import urls
 from phishing_analyzer.analyzers.urls import UrlSettings
+from phishing_analyzer.domains import LookalikeContext
 from phishing_analyzer.models import IndicatorId
 from phishing_analyzer.parser import parse_bytes, parse_file
 
@@ -209,6 +210,23 @@ def test_brand_lookalike_fixture(fixture_path, brands, settings):
 def test_no_lookalike_for_legitimate_or_unrelated_hosts(brands, settings, url):
     url_infos, _ = _run(_text(url), brands, settings)
     assert IndicatorId.URL_BRAND_LOOKALIKE not in url_infos[0].flags
+
+
+def test_typo_link_is_flagged_only_with_context(brands, settings):
+    email = parse_bytes(_text("https://minted.example/sale"), file_name="t.eml")
+    closed, _, _ = urls.analyze(email, brands, settings, LookalikeContext())
+    assert IndicatorId.URL_BRAND_LOOKALIKE not in closed[0].flags
+    lured = LookalikeContext(lures=("PAYMENT_REQUEST",))
+    opened, findings, _ = urls.analyze(email, brands, settings, lured)
+    assert IndicatorId.URL_BRAND_LOOKALIKE in opened[0].flags
+    evidence = next(f.evidence for f in findings if f.id == IndicatorId.URL_BRAND_LOOKALIKE)
+    assert evidence.endswith("(typo match, accepted: mail has PAYMENT_REQUEST)")
+
+
+def test_exact_brand_token_in_link_needs_no_context(brands, settings):
+    email = parse_bytes(_text("https://inpost-doplata.test/"), file_name="t.eml")
+    url_infos, _, _ = urls.analyze(email, brands, settings, LookalikeContext())
+    assert IndicatorId.URL_BRAND_LOOKALIKE in url_infos[0].flags
 
 
 def test_typo_of_long_brand_name_is_a_lookalike(brands, settings):

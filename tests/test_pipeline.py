@@ -8,7 +8,7 @@ from conftest import RULES_PATH
 from phishing_analyzer import pipeline
 from phishing_analyzer.analyzers import headers
 from phishing_analyzer.models import AnalysisResult, IndicatorId
-from phishing_analyzer.parser import InputError
+from phishing_analyzer.parser import InputError, parse_file
 from phishing_analyzer.pipeline import AnalyzeOptions, ConfigError, analyze, load_config
 from phishing_analyzer.report.json_report import render_json, render_jsonl
 from phishing_analyzer.report.text import render_text
@@ -19,9 +19,14 @@ OFFLINE = AnalyzeOptions(offline=True)
 # rule or weight changed behavior; update the table only on purpose.
 GOLDEN = {
     "brand_lookalike.eml": (
-        60,
+        90,
         "phishing",
-        {"URL_BRAND_LOOKALIKE", "DISPLAY_NAME_SPOOF", "CREDENTIAL_REQUEST"},
+        {
+            "URL_BRAND_LOOKALIKE",
+            "SENDER_BRAND_LOOKALIKE",  # From: allegro-zamowienia.test
+            "DISPLAY_NAME_SPOOF",
+            "CREDENTIAL_REQUEST",
+        },
     ),
     "clean_newsletter.eml": (0, "clean", {"AUTH_ALL_PASS"}),
     "dangerous_attachment.eml": (
@@ -38,10 +43,11 @@ GOLDEN = {
     ),
     "missing_headers.eml": (0, "clean", set()),
     "parcel_fee_pl.eml": (
-        80,
+        100,  # 110 points, clamped
         "phishing",
         {
             "URL_BRAND_LOOKALIKE",
+            "SENDER_BRAND_LOOKALIKE",  # From: inpost-dostawa.test
             "DISPLAY_NAME_SPOOF",
             "PAYMENT_REQUEST",
             "THREAT_LANGUAGE",
@@ -49,9 +55,14 @@ GOLDEN = {
         },
     ),
     "punycode_lookalike.eml": (
-        65,
+        95,
         "phishing",
-        {"URL_BRAND_LOOKALIKE", "URL_PUNYCODE", "DISPLAY_NAME_SPOOF"},
+        {
+            "URL_BRAND_LOOKALIKE",
+            "SENDER_BRAND_LOOKALIKE",  # From: xn--pypal-4ve.test ("pаypal", Cyrillic "а")
+            "URL_PUNYCODE",
+            "DISPLAY_NAME_SPOOF",
+        },
     ),
     "spoofed_auth_fail.eml": (
         100,
@@ -131,6 +142,70 @@ def test_a_crashing_analyzer_is_recorded_and_the_rest_still_runs(fixture_path, m
     ids = {i.id for i in result.indicators}
     assert IndicatorId.DISPLAY_NAME_SPOOF not in ids  # the header check did not run
     assert IndicatorId.URL_BRAND_LOOKALIKE in ids  # the others did
+
+
+# --- look-alike context gate, end to end -------------------------------------------------
+
+
+def _mail_file(tmp_path: Path, body: str, sender: str = "Obsluga <obsluga@uslugi.test>") -> Path:
+    path = tmp_path / "mail.eml"
+    path.write_text(
+        f"From: {sender}\nSubject: Wiadomosc\nContent-Type: text/plain; charset=utf-8\n\n{body}\n",
+        encoding="utf-8",
+    )
+    return path
+
+
+def _lookalike_evidence(result, indicator: IndicatorId) -> str | None:
+    return next((i.evidence for i in result.indicators if i.id == indicator), None)
+
+
+def test_typo_link_with_login_request_is_detected_without_the_brand_name(tmp_path):
+    # "pkopb" is "pkobp" with two letters swapped; the mail never says "PKO" but asks to log in.
+    path = _mail_file(tmp_path, "Prosimy zaloguj sie na nowej stronie: https://pkopb-login.test/")
+    result = analyze(path, OFFLINE)
+    evidence = _lookalike_evidence(result, IndicatorId.URL_BRAND_LOOKALIKE)
+    assert evidence == (
+        "pkopb-login[.]test imitates 'pko_bp' (typo match, accepted: mail has CREDENTIAL_REQUEST)"
+    )
+
+
+def test_same_typo_link_without_lure_or_brand_name_is_not_flagged(tmp_path):
+    path = _mail_file(tmp_path, "Nowy adres naszej strony: https://pkopb-login.test/")
+    result = analyze(path, OFFLINE)
+    assert _lookalike_evidence(result, IndicatorId.URL_BRAND_LOOKALIKE) is None
+
+
+def test_typo_link_is_accepted_when_the_mail_names_the_brand(tmp_path):
+    path = _mail_file(tmp_path, "Informacja od PKO BP. Nowy adres: https://pkopb-login.test/")
+    evidence = _lookalike_evidence(analyze(path, OFFLINE), IndicatorId.URL_BRAND_LOOKALIKE)
+    assert evidence.endswith("(typo match, accepted: mail mentions the brand)")
+
+
+def test_typo_sender_domain_with_lure_is_a_sender_lookalike(tmp_path):
+    path = _mail_file(tmp_path, "Prosimy zaloguj sie.", sender="Obsluga <info@mbnak.test>")
+    evidence = _lookalike_evidence(analyze(path, OFFLINE), IndicatorId.SENDER_BRAND_LOOKALIKE)
+    assert evidence == (
+        "From: mbnak[.]test imitates 'mbank' (typo match, accepted: mail has CREDENTIAL_REQUEST)"
+    )
+
+
+def test_ordinary_word_sender_without_context_is_not_flagged(tmp_path):
+    path = _mail_file(
+        tmp_path, "Nowa kolekcja jest juz dostepna.", sender="Shop <hi@minted.example>"
+    )
+    assert _lookalike_evidence(analyze(path, OFFLINE), IndicatorId.SENDER_BRAND_LOOKALIKE) is None
+
+
+def test_lookalike_context_lists_brands_and_lures(tmp_path, brands):
+    path = _mail_file(tmp_path, "Twoja paczka InPost czeka. Zaloguj sie pilne!")
+    email = parse_file(path, 1024 * 1024)
+    from phishing_analyzer.analyzers import content
+
+    content_findings = content.analyze(email, load_config().content_rules)
+    context = pipeline.lookalike_context(email, brands, content_findings)
+    assert context.mentioned_brands == frozenset({"inpost"})
+    assert context.lures == ("CREDENTIAL_REQUEST", "URGENCY_LANGUAGE")
 
 
 def test_parser_errors_are_kept(fixture_path):

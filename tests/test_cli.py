@@ -96,7 +96,7 @@ def test_exit_code_follows_the_verdict(fixture, expected):
 
 def test_text_report_on_stdout_keeps_polish_characters():
     completed = _cli(str(FIXTURES / "parcel_fee_pl.eml"), "--offline")
-    assert completed.stdout.startswith("Verdict: PHISHING   score 80/100")
+    assert completed.stdout.startswith("Verdict: PHISHING   score 100/100")
     assert "dopłata" in completed.stdout
     assert "\x1b[" not in completed.stdout  # no colors when stdout is not a terminal
 

@@ -1,7 +1,7 @@
 import pytest
 
 from phishing_analyzer.analyzers import headers
-from phishing_analyzer.domains import org_domain
+from phishing_analyzer.domains import LookalikeContext, org_domain
 from phishing_analyzer.models import IndicatorId
 from phishing_analyzer.parser import parse_bytes, parse_file
 
@@ -80,6 +80,35 @@ def test_brand_keyword_inside_another_word_does_not_match(brands):
 )
 def test_common_words_are_not_brand_spoofing(brands, from_header):
     assert headers.analyze(_email(from_header), brands) == []
+
+
+# --- SENDER_BRAND_LOOKALIKE --------------------------------------------------------------
+
+
+def test_sender_domain_imitating_a_brand(brands):
+    email = _email("Obsluga <info@pkobp-pomoc.test>")
+    findings = headers.analyze(email, brands, LookalikeContext())  # exact: no context needed
+    sender = next(f for f in findings if f.id == IndicatorId.SENDER_BRAND_LOOKALIKE)
+    assert sender.evidence == "From: pkobp-pomoc[.]test imitates 'pko_bp'"
+
+
+def test_reply_to_domain_imitating_a_brand(brands):
+    email = _email("Sklep <sklep@example.com>", "Reply-To: zwroty@allegro-zwroty.test\r\n")
+    findings = headers.analyze(email, brands, LookalikeContext())
+    sender = next(f for f in findings if f.id == IndicatorId.SENDER_BRAND_LOOKALIKE)
+    assert sender.evidence == "Reply-To: allegro-zwroty[.]test imitates 'allegro'"
+
+
+def test_legitimate_brand_sender_is_not_a_lookalike(brands):
+    email = _email("PKO Bank Polski <powiadomienia@kampanie.pkobp.pl>")
+    assert headers.analyze(email, brands, LookalikeContext()) == []
+
+
+def test_typo_sender_needs_context(brands):
+    email = _email("Shop <hi@minted.example>")
+    assert headers.analyze(email, brands, LookalikeContext()) == []
+    opened = LookalikeContext(mentioned_brands=frozenset({"vinted"}))
+    assert _ids(headers.analyze(email, brands, opened)) == {IndicatorId.SENDER_BRAND_LOOKALIKE}
 
 
 def test_address_in_display_name_with_other_domain(brands):

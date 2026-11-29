@@ -41,7 +41,7 @@ evidence that says why it fired.
 
 | Area | What it looks for | Example indicators |
 |---|---|---|
-| Headers | Reply-To or Return-Path points to a different company than From; the display name says "PKO Bank Polski" but the address is not the bank's | `FROM_REPLYTO_MISMATCH`, `DISPLAY_NAME_SPOOF` |
+| Headers | Reply-To or Return-Path points to a different company than From; the display name says "PKO Bank Polski" but the address is not the bank's; the sender domain itself imitates a brand (`inpost-dostawa.test`) | `FROM_REPLYTO_MISMATCH`, `DISPLAY_NAME_SPOOF`, `SENDER_BRAND_LOOKALIKE` |
 | Sender authentication | SPF, DKIM and DMARC fail, the domain has no DMARC policy, or two sources of the result disagree | `SPF_FAIL`, `DKIM_FAIL`, `DMARC_FAIL`, `DMARC_MISSING`, `AUTH_RESULT_MISMATCH` |
 | Links | Link text shows one domain but leads to another; IP address instead of a name; punycode; short-link services; brand look-alikes such as `inpost-doplata.test` | `URL_TEXT_MISMATCH`, `URL_IP_HOST`, `URL_BRAND_LOOKALIKE` |
 | Wording | Pressure ("within 24 hours"), threats ("your account will be blocked"), requests for passwords or payments ("BLIK code", "pay the fee") | `URGENCY_LANGUAGE`, `CREDENTIAL_REQUEST`, `PAYMENT_REQUEST` |
@@ -82,7 +82,7 @@ phishing-analyzer analyze tests/fixtures/parcel_fee_pl.eml --offline
 Output:
 
 ```
-Verdict: PHISHING   score 80/100
+Verdict: PHISHING   score 100/100
 
 Message
   File:        parcel_fee_pl.eml (sha256 41ce90ae6c3044ea...)
@@ -97,7 +97,8 @@ Authentication
   DKIM:   none (d=-, not aligned, source none)
   DMARC:  temperror (policy unknown, source none, confidence -)
 
-Indicators (5)
+Indicators (6)
+   +30  SENDER_BRAND_LOOKALIKE: From: inpost-dostawa[.]test imitates 'inpost'
    +30  URL_BRAND_LOOKALIKE: inpost-doplata[.]test imitates 'inpost'
    +15  DISPLAY_NAME_SPOOF: display name refers to brand 'inpost', sender domain is inpost-dostawa.test
    +15  PAYMENT_REQUEST: matched: 'doplat*'; 'blik'
@@ -174,6 +175,12 @@ These choices are made on purpose. Each one avoids a common mistake:
 - **Guessed results are marked and count less.** When the tool has to guess the sender IP from
   a `Received` header, the SPF result gets `confidence: "low"`, and a failure based on it adds
   only half of its weight to the score.
+- **A typo of a brand name needs a reason.** A domain that contains a brand name
+  (`pkobp-login.test`) is always reported. A domain that is only one or two letters away from
+  one (`pkopb-login.test`, `minted.example` vs Vinted) is reported only when the email names the
+  brand or asks for a login, a payment or quick action. Otherwise ordinary words such as
+  "apply" (Apple) or "minted" would be called fakes. Swapped letters count as one typo, and
+  names of 8 or more letters allow two typos.
 - **One broken check does not stop the analysis.** If one check fails on unusual input, the
   others still run, and the result lists the problem in `errors` (`error_count` in `jsonl`).
 - **"DNS did not answer" is not "fail".** Network problems give `temperror` instead of a

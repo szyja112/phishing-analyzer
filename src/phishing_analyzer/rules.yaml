@@ -80,8 +80,8 @@ indicators:
     weight: -10
     description: >-
       SPF, aligned DKIM and DMARC all pass. Not applied when URL_BRAND_LOOKALIKE,
-      DISPLAY_NAME_SPOOF or URL_TEXT_MISMATCH fired, because phishing from a look-alike
-      domain the attacker owns often passes all three checks.
+      SENDER_BRAND_LOOKALIKE, DISPLAY_NAME_SPOOF or URL_TEXT_MISMATCH fired, because
+      phishing from a look-alike domain the attacker owns often passes all three checks.
 
   # --- Headers --------------------------------------------------------------------------
   FROM_REPLYTO_MISMATCH:
@@ -96,6 +96,12 @@ indicators:
     category: headers
     weight: 15
     description: The display name claims a known brand or another address, but the real sender domain differs.
+  SENDER_BRAND_LOOKALIKE:
+    category: headers
+    # As heavy as URL_BRAND_LOOKALIKE: a sender domain registered to imitate a brand is the
+    # same deliberate deception as a look-alike link, and it passes SPF/DKIM/DMARC easily.
+    weight: 30
+    description: The From or Reply-To domain imitates a known brand but is not one of its legitimate domains.
 
   # --- URLs -----------------------------------------------------------------------------
   URL_TEXT_MISMATCH:
@@ -320,7 +326,8 @@ attachments:
     - application/x-tar
     - application/x-iso9660-image
 
-# Brands that phishers imitate. Used for DISPLAY_NAME_SPOOF now and URL_BRAND_LOOKALIKE later.
+# Brands that phishers imitate. Used for DISPLAY_NAME_SPOOF, URL_BRAND_LOOKALIKE and
+# SENDER_BRAND_LOOKALIKE.
 #   keywords: words in the display name that refer to the brand, lowercase and without Polish
 #             diacritics (text is normalized the same way before matching, whole words only).
 #   domains:  legitimate organizational domains; a sender matches when its org domain is

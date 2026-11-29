@@ -25,6 +25,7 @@ from phishing_analyzer.models import (
 AUTH_ALL_PASS_BLOCKERS = frozenset(
     {
         IndicatorId.URL_BRAND_LOOKALIKE,
+        IndicatorId.SENDER_BRAND_LOOKALIKE,
         IndicatorId.DISPLAY_NAME_SPOOF,
         IndicatorId.URL_TEXT_MISMATCH,
     }

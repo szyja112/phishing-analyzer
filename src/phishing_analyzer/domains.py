@@ -3,6 +3,7 @@
 import ipaddress
 import re
 import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass
 from urllib.parse import urlsplit, urlunsplit
 
@@ -164,18 +165,124 @@ def contains_keyword(normalized_text: str, keyword: str) -> bool:
     return re.search(pattern, normalized_text) is not None
 
 
-def levenshtein(a: str, b: str) -> int:
-    """Edit distance: the number of single-character insertions, deletions or substitutions."""
-    if len(a) < len(b):
-        a, b = b, a
-    previous = list(range(len(b) + 1))
-    for i, char_a in enumerate(a, start=1):
-        current = [i]
-        for j, char_b in enumerate(b, start=1):
-            cost = 0 if char_a == char_b else 1
-            current.append(min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost))
-        previous = current
-    return previous[-1]
+def osa_distance(a: str, b: str) -> int:
+    """Optimal string alignment distance (a restricted Damerau-Levenshtein distance).
+
+    Counts single-character insertions, deletions and substitutions like Levenshtein, plus a
+    swap of two neighbouring characters as ONE edit: "pkopb" is 1 away from "pkobp", not 2.
+    Swapped letters are one of the most common typosquatting tricks. "Restricted" means a
+    swapped pair is not edited again, which keeps the algorithm a simple table.
+    """
+    rows = [list(range(len(b) + 1))]
+    for i in range(1, len(a) + 1):
+        row = [i] + [0] * len(b)
+        for j in range(1, len(b) + 1):
+            cost = 0 if a[i - 1] == b[j - 1] else 1
+            row[j] = min(
+                rows[i - 1][j] + 1,  # deletion
+                row[j - 1] + 1,  # insertion
+                rows[i - 1][j - 1] + cost,  # substitution (or match)
+            )
+            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+                row[j] = min(row[j], rows[i - 2][j - 2] + 1)  # swap of neighbours
+        rows.append(row)
+    return rows[-1][-1]
+
+
+def max_typo_distance(brand_label: str) -> int:
+    """How many edits still count as a typo of this brand label.
+
+    Short names are too close to ordinary words: "olx", "dhl" (under 5 letters) only match
+    exactly. 5-7 letters allow one edit; 8 or more allow two, because a long name stays
+    recognizable after two typos ("micorsfot") while two edits on a short name reach other words.
+    """
+    if len(brand_label) >= 8:
+        return 2
+    if len(brand_label) >= 5:
+        return 1
+    return 0
+
+
+@dataclass(frozen=True)
+class LookalikeMatch:
+    brand: Brand
+    # False: the host contains the brand label (after mapping look-alike characters), e.g.
+    #        "pkobp-login" or "rnbank". True: only a typo of it, e.g. "pkopb" or "minted".
+    approximate: bool
+
+
+def find_lookalike(host: str, brands: Sequence[Brand]) -> LookalikeMatch | None:
+    """The brand this host imitates, or None. Exact matches win over approximate ones.
+
+    Every label except the last one (the TLD) is checked, whole and split into tokens at "-"
+    and "_", so "pkobp.pl.evil.test", "pkobp-login.test" and "pkopb-login.test" are all seen.
+    A brand's own domains are never a look-alike of that brand.
+    """
+    host = normalize_host(host)
+    labels = [normalize_confusables(label) for label in host.split(".")[:-1]]
+    candidates = labels + [token for label in labels for token in re.split(r"[-_]", label)]
+    candidates = [c for c in dict.fromkeys(candidates) if c]
+    others = [brand for brand in brands if not is_brand_domain(host, brand)]
+
+    for brand in others:
+        if any(label in candidates for label in brand.lookalike_labels):
+            return LookalikeMatch(brand=brand, approximate=False)
+    for brand in others:
+        for brand_label in brand.lookalike_labels:
+            limit = max_typo_distance(brand_label)
+            for candidate in candidates:
+                # The length check is a cheap shortcut: more letters of difference than the
+                # limit can never be within the limit.
+                if limit and abs(len(candidate) - len(brand_label)) <= limit:
+                    if osa_distance(candidate, brand_label) <= limit:
+                        return LookalikeMatch(brand=brand, approximate=True)
+    return None
+
+
+@dataclass(frozen=True)
+class LookalikeContext:
+    """What the email says about itself, used to accept or reject APPROXIMATE matches.
+
+    A typo match alone is weak evidence: "minted.example" is one letter from "vinted" but is
+    an ordinary word. It counts only when the mail gives a reason to suspect imitation: it
+    mentions the brand (display name, subject, text, link text) or it pushes the reader to act
+    (credential request, payment request, urgency). Exact matches never need this.
+    """
+
+    mentioned_brands: frozenset[str] = frozenset()
+    lures: tuple[str, ...] = ()  # e.g. ("CREDENTIAL_REQUEST",)
+    check_all: bool = False  # True: accept every approximate match (measurement, unit tests)
+
+    def reason_for(self, brand: Brand) -> str | None:
+        """Why an approximate match of this brand is accepted, or None to reject it."""
+        if self.check_all:
+            return "context not checked"
+        if brand.name in self.mentioned_brands:
+            return "mail mentions the brand"
+        if self.lures:
+            return f"mail has {self.lures[0]}"
+        return None
+
+
+# Used when a caller gives no context: behaves like the tool before the context gate.
+NO_CONTEXT_CHECK = LookalikeContext(check_all=True)
+
+
+def lookalike_evidence(
+    host: str, brands: Sequence[Brand], context: LookalikeContext
+) -> tuple[Brand, str] | None:
+    """(brand, evidence text) if the host imitates a brand and the context allows it."""
+    match = find_lookalike(host, brands)
+    if match is None:
+        return None
+    if not match.approximate:
+        return match.brand, f"{defang_host(host)} imitates '{match.brand.name}'"
+    reason = context.reason_for(match.brand)
+    if reason is None:
+        return None
+    return match.brand, (
+        f"{defang_host(host)} imitates '{match.brand.name}' (typo match, accepted: {reason})"
+    )
 
 
 # Characters that look like Latin letters. Attackers register e.g. "pаypal" with a Cyrillic "а"
