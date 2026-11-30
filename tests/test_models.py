@@ -43,6 +43,7 @@ def test_top_level_key_order_matches_contract():
         "urls_total",
         "urls_analyzed",
         "attachments",
+        "reputation",
         "indicators",
         "score",
         "verdict",

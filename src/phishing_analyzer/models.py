@@ -12,7 +12,9 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = "1.0"
+# 1.1: the "reputation" section (json) and reputation_used / reputation_hits (jsonl) were
+# added. Nothing was renamed or removed, so a reader of 1.0 output keeps working.
+SCHEMA_VERSION = "1.1"
 
 
 class IndicatorId(StrEnum):
@@ -59,6 +61,11 @@ class IndicatorId(StrEnum):
     ATTACH_MACRO_OFFICE = "ATTACH_MACRO_OFFICE"
     ATTACH_HTML = "ATTACH_HTML"
     ATTACH_ARCHIVE = "ATTACH_ARCHIVE"
+    # Reputation (optional threat-intel lookups, --reputation)
+    REPUTATION_HASH_MALICIOUS = "REPUTATION_HASH_MALICIOUS"
+    REPUTATION_HASH_SUSPICIOUS = "REPUTATION_HASH_SUSPICIOUS"
+    REPUTATION_DOMAIN_LISTED = "REPUTATION_DOMAIN_LISTED"
+    REPUTATION_DOMAIN_HISTORY = "REPUTATION_DOMAIN_HISTORY"
 
 
 Verdict = Literal["clean", "suspicious", "phishing"]
@@ -211,6 +218,36 @@ class AttachmentInfo(ContractModel):
     flags: list[IndicatorId] = Field(default_factory=list)
 
 
+ReputationService = Literal["malwarebazaar", "virustotal", "urlhaus"]
+# malicious / suspicious: what a hash service says about a file. listed: URLhaus knows URLs on
+# the host that are still online. history: only old (offline) URLs. not_found: the service
+# does not know the value. error: the lookup failed (details in errors).
+ReputationValue = Literal[
+    "malicious", "suspicious", "listed", "history", "clean", "not_found", "error"
+]
+# Results that raise an indicator (counted as reputation_hits in jsonl).
+REPUTATION_HITS = frozenset({"malicious", "suspicious", "listed", "history"})
+
+
+class ReputationLookup(ContractModel):
+    service: ReputationService
+    kind: Literal["hash", "domain"]
+    value: str  # a SHA-256 hash, or a host name shown defanged (never a full URL)
+    result: ReputationValue
+    detail: str | None = None  # cleaned and capped: it comes from an outside service
+    cached: bool = False  # True = taken from the local cache, no request was sent
+
+
+class ReputationResult(ContractModel):
+    """Optional threat-intel lookups. enabled=False when --reputation was not given."""
+
+    enabled: bool = False
+    lookups: list[ReputationLookup] = Field(default_factory=list)
+    # Lookups that were NOT done: over the per-run limits, or the service had already failed
+    # in this run. Like urls_total vs urls_analyzed, the gap must be visible in the result.
+    not_checked: int = Field(default=0, ge=0)
+
+
 class Indicator(ContractModel):
     id: IndicatorId
     category: str
@@ -247,6 +284,7 @@ class AnalysisResult(ContractModel):
     urls_total: int = Field(default=0, ge=0)
     urls_analyzed: int = Field(default=0, ge=0)
     attachments: list[AttachmentInfo] = Field(default_factory=list)
+    reputation: ReputationResult = Field(default_factory=ReputationResult)
     indicators: list[Indicator] = Field(default_factory=list)
     score: int = Field(ge=0, le=100)
     verdict: Verdict
@@ -279,6 +317,9 @@ class JsonlEvent(ContractModel):
     # Problems during the analysis (broken encoding, a failed check). A SIEM rule can treat a
     # "clean" verdict with errors differently from a clean verdict without them.
     error_count: int = Field(default=0, ge=0)
+    # Whether threat-intel lookups ran, and how many of them found something.
+    reputation_used: bool = False
+    reputation_hits: int = Field(default=0, ge=0)
     ai_used: bool = False
     ai_suggested_verdict: Verdict | None = None
     # True only when the AI suggests a MORE severe verdict than the rules. Always a boolean

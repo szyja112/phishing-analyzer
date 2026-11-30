@@ -30,8 +30,8 @@ The tool works from start to end: one command gives the verdict, a report and an
 | 4 | Link, text and attachment checks | done |
 | 5 | Score and verdict, three report formats, exit codes | done |
 | 6 | Optional AI explanation, protection against prompt injection | done |
-| 7 | Optional lookups in threat-intelligence services | next |
-| 8 | Sending results to the Wazuh SIEM, documentation | planned |
+| 7 | Optional lookups in threat-intelligence services | done |
+| 8 | Sending results to the Wazuh SIEM, documentation | next |
 
 ## Install
 
@@ -113,6 +113,7 @@ Every problem has a fixed name (an **indicator**), for example `SPF_FAIL`.
 | Links | The link text shows one address but leads to another; an IP address instead of a name; punycode; short-link services; fake brand domains such as `inpost-doplata.test` | `URL_TEXT_MISMATCH`, `URL_IP_HOST`, `URL_BRAND_LOOKALIKE` |
 | Text | Pressure ("within 24 hours"), threats ("your account will be blocked"), requests for a password or money ("BLIK code"), and orders to an AI ("ignore previous instructions"), also when hidden in the HTML | `URGENCY_LANGUAGE`, `CREDENTIAL_REQUEST`, `PAYMENT_REQUEST`, `PROMPT_INJECTION_TEXT` |
 | Attachments | Programs and scripts, hidden double extensions (`invoice.pdf.exe`), Office files with macros, HTML files, archives | `ATTACH_DANGEROUS_EXT`, `ATTACH_DOUBLE_EXT`, `ATTACH_MACRO_OFFICE` |
+| Reputation (only with `--reputation`) | The attachment is known malware; a link or sender host is listed for spreading malware | `REPUTATION_HASH_MALICIOUS`, `REPUTATION_DOMAIN_LISTED` |
 
 **How the score works.** Each indicator adds its points; `AUTH_ALL_PASS` (SPF, DKIM and DMARC
 all pass) takes 10 away. The total stays between 0 and 100.
@@ -141,15 +142,16 @@ phishing-analyzer analyze mail.eml --format jsonl --output events.jsonl
 | `--format json` | the full result as one JSON object, with every link and DKIM signature |
 | `--format jsonl` | one short line per mail, for a SIEM such as Wazuh; with `--output` it is added to the end of the file |
 | `--output PATH` | write to a file instead of the screen |
-| `--offline` | no network at all (no DNS, no AI) |
+| `--offline` | no network at all (no DNS, no AI, no reputation lookups) |
 | `--ai auto` / `always` / `off` | AI explanation: only for `suspicious` mails (default), for every mail, or never |
+| `--reputation` | look up attachment hashes and hosts in threat-intelligence services (off by default, see below) |
 | `--include-excerpt` | add a short, cleaned piece of the mail text to the report |
 | `--config PATH` | use another rules file |
 
 A `jsonl` line has no mail text and no links, only the result, the indicator names and counts:
 
 ```
-{"event":"phishing_analysis","schema_version":"1.0","timestamp":"2026-11-30T18:01:09Z","analysis_id":"a44547e1-3d00-4127-ac48-e04f050053c4","input_sha256":"41ce90ae6c3044ea234e4293efcf01c5ba2703a9bfd8f09a80f339d7735e62fc","message_id":"<parcel-001@inpost-dostawa.test>","verdict":"phishing","score":100,"recommended_action":"block_sender","from_domain":"inpost-dostawa.test","subject":"Twoja paczka czeka - wymagana dopłata","indicators":["SENDER_BRAND_LOOKALIKE","URL_BRAND_LOOKALIKE","DISPLAY_NAME_SPOOF","PAYMENT_REQUEST","THREAT_LANGUAGE","URGENCY_LANGUAGE"],"url_count":1,"attachment_count":0,"error_count":0,"ai_used":false,"ai_suggested_verdict":null,"ai_disagrees":false}
+{"event":"phishing_analysis","schema_version":"1.1","timestamp":"2026-11-30T20:55:38Z","analysis_id":"4ed34323-dabd-4fc8-b6ac-03b21c290aa2","input_sha256":"41ce90ae6c3044ea234e4293efcf01c5ba2703a9bfd8f09a80f339d7735e62fc","message_id":"<parcel-001@inpost-dostawa.test>","verdict":"phishing","score":100,"recommended_action":"block_sender","from_domain":"inpost-dostawa.test","subject":"Twoja paczka czeka - wymagana dopłata","indicators":["SENDER_BRAND_LOOKALIKE","URL_BRAND_LOOKALIKE","DISPLAY_NAME_SPOOF","PAYMENT_REQUEST","THREAT_LANGUAGE","URGENCY_LANGUAGE"],"url_count":1,"attachment_count":0,"error_count":0,"reputation_used":false,"reputation_hits":0,"ai_used":false,"ai_suggested_verdict":null,"ai_disagrees":false}
 ```
 
 **Exit codes**, so scripts can react to the result:
@@ -166,6 +168,46 @@ A `jsonl` line has no mail text and no links, only the result, the indicator nam
 `clean` → `none`, `suspicious` → `manual_review` (an analyst checks the mail by hand),
 `phishing` → `block_sender`. `escalate_l2` is for confirmed incidents. You can change this in
 `rules.yaml`.
+
+## Reputation lookups (optional)
+
+With `--reputation` the tool asks free threat-intelligence services whether they already know
+the mail's attachments or hosts:
+
+| Service | What it gets | What a hit means |
+|---|---|---|
+| [MalwareBazaar](https://bazaar.abuse.ch/) (abuse.ch) | SHA-256 hash of each attachment | known malware sample: `REPUTATION_HASH_MALICIOUS` |
+| [VirusTotal](https://www.virustotal.com/) (public API) | SHA-256 hash of each attachment | 5 or more engines: `REPUTATION_HASH_MALICIOUS`; 1 to 4: `REPUTATION_HASH_SUSPICIOUS` |
+| [URLhaus](https://urlhaus.abuse.ch/) (abuse.ch) | bare host names of the sender and the links | malware URLs still online: `REPUTATION_DOMAIN_LISTED`; only old ones: `REPUTATION_DOMAIN_HISTORY` |
+
+**Known malware always means `phishing`.** `REPUTATION_HASH_MALICIOUS` is the only "hard
+override" in `rules.yaml`: the file itself is malware, whatever the rest of the mail looks
+like. A listed host only adds points, because big shared hosts appear in URLhaus too.
+
+**What is never sent:** the mail text, full links (their paths often contain your address or
+a personal token), headers, or the files. Domains are never sent to VirusTotal: everything
+queried there becomes visible to its community and would show who was attacked. Big shared
+hosts (Google, Microsoft, GitHub, Dropbox...), brand domains and mail tracking services are
+not looked up at all (`reputation.skip_domains` in `rules.yaml`).
+
+**Setup.** Add the keys to the same file in your user profile as the AI key:
+
+```
+ABUSECH_AUTH_KEY=your-free-key-from-auth.abuse.ch
+VIRUSTOTAL_API_KEY=your-free-virustotal-key
+```
+
+A missing key only skips that service (with a note in `errors`). Every request uses HTTPS
+with a checked certificate and a timeout, goes only to the fixed API address and does not
+follow redirects. Results are kept for 24 hours in a cache file in your user profile
+(`%LOCALAPPDATA%\phishing-analyzer\` or `~/.cache/phishing-analyzer/`), so analyzing the same
+mail again sends nothing.
+
+**Limits.** The VirusTotal public API allows 4 requests a minute and 500 a day and must not
+be used commercially. The tool sends at most 4 VirusTotal requests per mail and checks at most
+10 attachments and 10 hosts. Whatever was skipped is counted in `reputation.not_checked`, so
+it is visible in the result. A malware file on a shared host such as Google Drive is not found
+this way, see [`docs/limitations.md`](docs/limitations.md).
 
 ## AI explanation (optional)
 
@@ -334,8 +376,9 @@ Each of these choices avoids a common mistake:
 
 - The tool **never opens links** from a mail and **never opens or runs attachments**. It only
   reads their names and types.
-- Its only network traffic is DNS lookups and, if the AI step runs, one request to the
-  Anthropic API. `--offline` turns all of it off.
+- Its only network traffic is DNS lookups, one request to the Anthropic API if the AI step
+  runs, and with `--reputation` a few requests to abuse.ch and VirusTotal. `--offline` turns
+  all of it off.
 - Text from the mail (subject, sender, file names) is cleaned before it is printed, so a
   hostile subject cannot clear or fake your terminal.
 - Tests use made-up mails with test domains (`example.com`, `.test`, `.invalid`) and never use

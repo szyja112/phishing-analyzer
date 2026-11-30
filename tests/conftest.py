@@ -23,15 +23,30 @@ def no_real_ai(monkeypatch, tmp_path):
     ai_triage.create_client and sets the variables itself.
     """
     from phishing_analyzer import ai_triage
+    from phishing_analyzer.analyzers import reputation
 
-    for name in ("ANTHROPIC_API_KEY", "ANALYZER_LLM_MODEL", "ANTHROPIC_BASE_URL"):
+    for name in (
+        "ANTHROPIC_API_KEY",
+        "ANALYZER_LLM_MODEL",
+        "ANTHROPIC_BASE_URL",
+        reputation.ABUSECH_KEY_VARIABLE,
+        reputation.VIRUSTOTAL_KEY_VARIABLE,
+    ):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("ANALYZER_ENV_FILE", str(tmp_path / "no-such-env-file"))
 
     def forbidden(*args, **kwargs):
         raise AssertionError("a test tried to create a real API client")
 
+    def no_http(*args, **kwargs):
+        raise AssertionError("a test tried to send a real threat-intel request")
+
     monkeypatch.setattr(ai_triage, "create_client", forbidden)
+    # Same for the reputation lookups: no real HTTP, and never the user's own cache file.
+    monkeypatch.setattr(reputation, "http_fetch", no_http)
+    monkeypatch.setattr(
+        reputation, "default_cache_file", lambda: tmp_path / "reputation-cache.json"
+    )
 
 
 @pytest.fixture(scope="session")

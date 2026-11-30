@@ -41,6 +41,29 @@ hyphens (`600 123 456`, `61 1090 1014 ...`).
 - The excerpt shown in the report with `--include-excerpt` is **not** masked: it stays on the
   analyst's machine.
 
+## Reputation lookups (`--reputation`)
+
+- **A malicious file on a shared host is not detected.** Only bare host names are sent to
+  URLhaus, never full URLs, and big shared hosts (Google Drive, OneDrive, Dropbox, GitHub,
+  AWS...) are on `reputation.skip_domains` and are not looked up at all. A link to a malware
+  file on `drive.google.com` therefore gives no reputation finding. Sending full URLs would
+  catch it, but URL paths often contain the victim's address or a personal token, and the
+  host of a shared service says nothing about one file on it. The other checks (link text,
+  wording, attachments) still apply.
+- **Attachments inside archives are not looked up.** Only the hash of the attachment itself
+  is sent; archives are never opened, so a known malware file inside a `.zip` is found only
+  if the archive itself is known.
+- **New malware is unknown.** A hash lookup only finds files somebody has already reported.
+  "not_found" does not mean the file is safe.
+- **Free API limits.** VirusTotal's public API allows 4 requests a minute and 500 a day, and
+  must not be used commercially. The tool sends at most 4 VirusTotal requests per analysis
+  and does not wait between runs; when the quota is used up (HTTP 429) the rest of the run
+  skips VirusTotal and says so in `errors`. Results are cached per user for 24 hours.
+- **Queried values become public at VirusTotal.** Every hash looked up there is added to its
+  dataset. Domains are never sent to VirusTotal for that reason.
+- Tested only with a fake HTTP function: the tests never call the real APIs. The first real
+  run should be checked by hand with your own keys.
+
 ## AI layer
 
 - Tested only with a fake client: the tests never call the real API. The first real call

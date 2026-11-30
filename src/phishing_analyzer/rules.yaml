@@ -4,8 +4,8 @@
 # for each one goes to docs/rules.md. Every indicator ID defined in models.py (IndicatorId)
 # must have an entry here; a test enforces this.
 #
-# Sections: limits, ai, auth, thresholds, hard_override, scoring, indicators, urls, content,
-# attachments, brands.
+# Sections: limits, ai, auth, thresholds, hard_override, reputation, scoring, indicators, urls,
+# content, attachments, brands.
 
 limits:
   max_file_bytes: 26214400   # 25 MB: larger files are rejected before reading (hostile input)
@@ -43,9 +43,44 @@ thresholds:
   suspicious: 30
   phishing: 60
 
-# Indicators that force the verdict to "phishing" regardless of score
-# (confirmed malicious reputation, added with the optional reputation module).
-hard_override: []
+# Indicators that force the verdict to "phishing" regardless of score.
+# Only a CONFIRMED malicious attachment: the file itself is known malware. A listed domain is
+# not here, because big shared hosts (Google Drive, GitHub...) appear in URLhaus too.
+hard_override:
+  - REPUTATION_HASH_MALICIOUS
+
+# Optional threat-intel lookups, only with --reputation (never with --offline).
+# Sent: SHA-256 hashes of attachments and bare host names. Never the body, never a full URL.
+reputation:
+  timeout_seconds: 10        # per HTTP request
+  cache_hours: 24            # results (also "not found") are reused for this long
+  max_hash_lookups: 10       # attachments looked up per analysis (hostile input)
+  max_domain_lookups: 10     # hosts sent to URLhaus per analysis
+  # The VirusTotal public API allows 4 requests per minute and 500 per day. The tool does
+  # not wait between requests: more than 4 hashes are counted as not checked.
+  virustotal_max_lookups: 4
+  # Engines that must call a file malicious before it counts as confirmed malware. One or two
+  # engines alone are often false positives, so 1..4 only gives REPUTATION_HASH_SUSPICIOUS.
+  virustotal_min_malicious: 5
+  # Hosts never sent to URLhaus (matched on the organizational domain). Big shared hosting and
+  # mail services are in URLhaus because someone once abused them, so a hit says nothing about
+  # this mail. Brand domains and tracking_redirect_domains are skipped as well.
+  # Not a whitelist of safe sites: a skipped host only means "not looked up".
+  skip_domains:
+    - google.com
+    - googleusercontent.com
+    - gmail.com
+    - outlook.com
+    - live.com
+    - hotmail.com
+    - yahoo.com
+    - icloud.com
+    - 1drv.ms
+    - dropbox.com
+    - github.com
+    - githubusercontent.com
+    - amazonaws.com
+    - cloudfront.net
 
 scoring:
   # SPF_FAIL, SPF_SOFTFAIL and DMARC_FAIL with confidence "low" (sender IP guessed from a
@@ -210,6 +245,29 @@ indicators:
     category: attachment
     weight: 10
     description: An attachment is an archive or disk image, which can hide its content from scanners.
+
+  # --- Reputation (only with --reputation) ----------------------------------------------
+  REPUTATION_HASH_MALICIOUS:
+    category: reputation
+    # Also in hard_override: the attachment is known malware, so the verdict is phishing
+    # whatever else the mail looks like. 60 alone already reaches the phishing threshold.
+    weight: 60
+    description: An attachment is known malware (MalwareBazaar, or VirusTotal with enough engines).
+  REPUTATION_HASH_SUSPICIOUS:
+    category: reputation
+    # A few engines only: often a false positive, so a medium weight and no override.
+    weight: 20
+    description: A few VirusTotal engines flag an attachment as malicious.
+  REPUTATION_DOMAIN_LISTED:
+    category: reputation
+    # Active malware URLs on the same host right now. Not an override: the host may be shared.
+    weight: 40
+    description: A link or sender host has malware URLs that are still online in URLhaus.
+  REPUTATION_DOMAIN_HISTORY:
+    category: reputation
+    # Only old, offline URLs: the host was abused once, which may be long ago.
+    weight: 15
+    description: A link or sender host had malware URLs in URLhaus in the past (all offline now).
 
 urls:
   # More subdomain labels than this in a link host raises URL_MANY_SUBDOMAINS

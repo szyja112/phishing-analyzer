@@ -104,6 +104,32 @@ def test_env_file_gives_only_the_two_allowed_keys(tmp_path):
     }  # no ANTHROPIC_BASE_URL, no OTHER_SETTING
 
 
+def test_env_file_gives_the_threat_intel_keys(tmp_path):
+    env_file = tmp_path / "phishing-analyzer.env"
+    env_file.write_text(
+        "ABUSECH_AUTH_KEY=abuse-from-file\nVIRUSTOTAL_API_KEY=vt-from-file\nVT_BASE=x\n",
+        encoding="utf-8",
+    )
+    environ = {"ANALYZER_ENV_FILE": str(env_file)}
+    cli.load_env_file(environ)
+    assert environ == {
+        "ANALYZER_ENV_FILE": str(env_file),
+        "ABUSECH_AUTH_KEY": "abuse-from-file",
+        "VIRUSTOTAL_API_KEY": "vt-from-file",
+    }
+
+
+def test_reputation_flag_is_off_by_default():
+    parser = cli.build_parser()
+    assert parser.parse_args(["analyze", "x.eml"]).reputation is False
+    assert parser.parse_args(["analyze", "x.eml", "--reputation"]).reputation is True
+
+
+def test_reputation_with_offline_sends_nothing():
+    completed = _cli(str(FIXTURES / "dangerous_attachment.eml"), "--offline", "--reputation")
+    assert "reputation: skipped because of --offline" in completed.stdout
+
+
 def test_real_environment_wins_over_the_file(tmp_path):
     env_file = tmp_path / "phishing-analyzer.env"
     env_file.write_text(ENV_CONTENT, encoding="utf-8")

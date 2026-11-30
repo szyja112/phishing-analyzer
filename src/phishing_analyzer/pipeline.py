@@ -14,12 +14,13 @@ from typing import Literal, TypeVar
 import yaml
 
 from phishing_analyzer import ai_triage, scoring
-from phishing_analyzer.analyzers import attachments, auth, content, headers, urls
+from phishing_analyzer.analyzers import attachments, auth, content, headers, reputation, urls
 from phishing_analyzer.dns_resolver import DnsResolver
 from phishing_analyzer.domains import (
     Brand,
     LookalikeContext,
     contains_keyword,
+    domain_of_address,
     load_brands,
     normalize_text,
 )
@@ -27,11 +28,14 @@ from phishing_analyzer.excerpt import make_excerpt
 from phishing_analyzer.models import (
     Address,
     AnalysisResult,
+    AttachmentInfo,
     AuthenticationResult,
     Finding,
     IndicatorId,
     InputInfo,
     MessageInfo,
+    ReputationResult,
+    UrlInfo,
 )
 from phishing_analyzer.parser import ParsedEmail, parse_file, visible_text
 
@@ -52,6 +56,7 @@ class AnalyzeOptions:
     offline: bool = False
     ai_mode: Literal["off", "auto", "always"] = "auto"
     include_excerpt: bool = False
+    reputation: bool = False  # threat-intel lookups, off by default
 
 
 @dataclass(frozen=True)
@@ -68,6 +73,7 @@ class Config:
     attachments: attachments.AttachmentSettings
     scoring: scoring.ScoringSettings
     ai: ai_triage.AiSettings
+    reputation: reputation.ReputationSettings
 
 
 def load_config(path: Path | None = None) -> Config:
@@ -92,6 +98,7 @@ def load_config(path: Path | None = None) -> Config:
             attachments=attachments.AttachmentSettings.from_config(rules["attachments"]),
             scoring=scoring.ScoringSettings.from_config(rules),
             ai=ai_triage.AiSettings.from_config(rules.get("ai") or {}),
+            reputation=reputation.ReputationSettings.from_config(rules.get("reputation") or {}),
         )
     except (yaml.YAMLError, KeyError, TypeError, ValueError) as exc:
         # A wrong config is a usage problem (exit 1), not a bug in the tool (exit 2).
@@ -154,6 +161,37 @@ def _message_info(email: ParsedEmail, excerpt: str | None) -> MessageInfo:
     )
 
 
+def _reputation(
+    email: ParsedEmail,
+    url_infos: list[UrlInfo],
+    attachment_infos: list[AttachmentInfo],
+    config: Config,
+    options: AnalyzeOptions,
+    errors: list[str],
+) -> tuple[ReputationResult, list[Finding]]:
+    """Threat-intel lookups, only with --reputation. --offline always wins: nothing is sent."""
+    if not options.reputation:
+        return ReputationResult(), []
+    if options.offline:
+        errors.append("reputation: skipped because of --offline")
+        return ReputationResult(), []
+    hosts = reputation.candidate_hosts(
+        [domain_of_address(email.from_address), domain_of_address(email.reply_to)],
+        url_infos,
+        config.brands,
+        config.urls.tracking_redirect_domains,
+        config.reputation.skip_domains,
+    )
+    result, findings, notes = _run_analyzer(
+        "reputation",
+        lambda: reputation.analyze(attachment_infos, hosts, config.reputation),
+        (ReputationResult(enabled=True), [], []),
+        errors,
+    )
+    errors.extend(notes)
+    return result, findings
+
+
 def analyze(path: Path, options: AnalyzeOptions | None = None) -> AnalysisResult:
     """Analyze one .eml file. Raises InputError (bad file) or ConfigError (bad rules)."""
     options = options or AnalyzeOptions()
@@ -190,8 +228,17 @@ def analyze(path: Path, options: AnalyzeOptions | None = None) -> AnalysisResult
         errors,
     )
 
+    reputation_result, reputation_findings = _reputation(
+        email, url_infos, attachment_infos, config, options, errors
+    )
+
     scored = scoring.score(
-        header_findings + auth_findings + url_findings + content_findings + attachment_findings,
+        header_findings
+        + auth_findings
+        + url_findings
+        + content_findings
+        + attachment_findings
+        + reputation_findings,
         authentication,
         config.scoring,
     )
@@ -204,6 +251,7 @@ def analyze(path: Path, options: AnalyzeOptions | None = None) -> AnalysisResult
         urls_total=urls_total,
         urls_analyzed=len(url_infos),
         attachments=attachment_infos,
+        reputation=reputation_result,
         indicators=scored.indicators,
         score=scored.score,
         verdict=scored.verdict,

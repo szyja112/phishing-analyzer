@@ -90,6 +90,27 @@ def _auth_lines(result: AnalysisResult) -> list[str]:
     ]
 
 
+def _reputation_lines(result: AnalysisResult) -> list[str]:
+    """Shown only with --reputation. Hosts are stored defanged; details come from outside
+    services, so they go through safe() like everything from the mail."""
+    reputation = result.reputation
+    if not reputation.enabled:
+        return []
+    lines = ["", f"Reputation ({len(reputation.lookups)} lookups)"]
+    for lookup in reputation.lookups:
+        value = f"{lookup.value[:16]}..." if lookup.kind == "hash" else safe(lookup.value, 80)
+        detail = f" - {safe(lookup.detail, 120)}" if lookup.detail else ""
+        cached = " (cached)" if lookup.cached else ""
+        lines.append(f"  {lookup.service} {lookup.kind} {value}: {lookup.result}{detail}{cached}")
+    if not reputation.lookups:
+        lines.append("  none")
+    if reputation.not_checked:
+        lines.append(
+            f"  {reputation.not_checked} lookups not done (per-run limits or a failed service)"
+        )
+    return lines
+
+
 def render_text(result: AnalysisResult, color: bool = False) -> str:
     verdict = result.verdict.upper()
     if color:
@@ -135,6 +156,8 @@ def render_text(result: AnalysisResult, color: bool = False) -> str:
         )
     if not result.attachments:
         lines.append("  none")
+
+    lines += _reputation_lines(result)
 
     if result.ai_analysis:
         ai = result.ai_analysis

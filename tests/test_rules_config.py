@@ -5,7 +5,7 @@ from phishing_analyzer.domains import normalize_text, org_domain
 from phishing_analyzer.models import IndicatorId
 
 # `rules` comes from conftest.py: the shipped rules.yaml.
-ALLOWED_CATEGORIES = {"auth", "headers", "url", "content", "attachment"}
+ALLOWED_CATEGORIES = {"auth", "headers", "url", "content", "attachment", "reputation"}
 
 
 def test_every_indicator_id_has_a_rule_and_vice_versa(rules):

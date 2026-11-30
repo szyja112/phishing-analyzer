@@ -5,7 +5,12 @@ Python's own json module.
 """
 
 from phishing_analyzer.domains import domain_of_address
-from phishing_analyzer.models import VERDICT_SEVERITY, AnalysisResult, JsonlEvent
+from phishing_analyzer.models import (
+    REPUTATION_HITS,
+    VERDICT_SEVERITY,
+    AnalysisResult,
+    JsonlEvent,
+)
 
 # The jsonl line must stay small (a few KB at most); a subject can be arbitrarily long.
 _MAX_SUBJECT_CHARS = 200
@@ -34,6 +39,10 @@ def to_jsonl_event(result: AnalysisResult) -> JsonlEvent:
         url_count=result.urls_total,  # all URLs, not only the analyzed ones
         attachment_count=len(result.attachments),
         error_count=len(result.errors),
+        reputation_used=result.reputation.enabled,
+        reputation_hits=sum(
+            1 for lookup in result.reputation.lookups if lookup.result in REPUTATION_HITS
+        ),
         ai_used=ai is not None,
         ai_suggested_verdict=ai.suggested_verdict if ai else None,
         # True only when the AI is MORE severe than the rules; a Wazuh rule can raise the

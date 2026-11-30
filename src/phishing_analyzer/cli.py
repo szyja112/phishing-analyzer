@@ -17,6 +17,7 @@ from dotenv import dotenv_values
 
 from phishing_analyzer import __version__
 from phishing_analyzer.ai_triage import KEY_VARIABLE, MODEL_VARIABLE
+from phishing_analyzer.analyzers.reputation import ABUSECH_KEY_VARIABLE, VIRUSTOTAL_KEY_VARIABLE
 from phishing_analyzer.models import AnalysisResult, Verdict
 from phishing_analyzer.parser import InputError
 from phishing_analyzer.pipeline import AnalyzeOptions, ConfigError, analyze
@@ -106,13 +107,21 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="add a short sanitized body excerpt to the output",
     )
+    analyze.add_argument(
+        "--reputation",
+        action="store_true",
+        help=(
+            "look up attachment hashes (MalwareBazaar, VirusTotal) and hosts (URLhaus); "
+            "sends hashes and host names only, never the body (off by default)"
+        ),
+    )
     return parser
 
 
 ENV_FILE_VARIABLE = "ANALYZER_ENV_FILE"
 # The only keys taken from the env file. Anything else in it (ANTHROPIC_BASE_URL above all,
 # which would send the API key to another server) is ignored.
-ALLOWED_ENV_KEYS = (KEY_VARIABLE, MODEL_VARIABLE)
+ALLOWED_ENV_KEYS = (KEY_VARIABLE, MODEL_VARIABLE, ABUSECH_KEY_VARIABLE, VIRUSTOTAL_KEY_VARIABLE)
 
 
 def default_env_file() -> Path:
@@ -129,7 +138,10 @@ def default_env_file() -> Path:
 
 
 def load_env_file(environ: MutableMapping[str, str] = os.environ) -> Path | None:
-    """Take ANTHROPIC_API_KEY and ANALYZER_LLM_MODEL from the env file, if there is one.
+    """Take the keys in ALLOWED_ENV_KEYS from the env file, if there is one.
+
+    These are ANTHROPIC_API_KEY and ANALYZER_LLM_MODEL (AI) plus ABUSECH_AUTH_KEY and
+    VIRUSTOTAL_API_KEY (--reputation).
 
     The file is ANALYZER_ENV_FILE if set, otherwise default_env_file(). Values already in the
     real environment win. Returns the file that was read, or None.
@@ -179,6 +191,7 @@ def _run_analyze(args: argparse.Namespace) -> ExitCode:
         offline=args.offline,
         ai_mode=args.ai,
         include_excerpt=args.include_excerpt,
+        reputation=args.reputation,
     )
     try:
         result = analyze(args.file, options)
