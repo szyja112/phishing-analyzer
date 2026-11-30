@@ -14,6 +14,26 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures"
 RULES_PATH = Path(phishing_analyzer.__file__).resolve().parent / "rules.yaml"
 
 
+@pytest.fixture(autouse=True)
+def no_real_ai(monkeypatch, tmp_path):
+    """Every test: no API key, no model, no env file of the user, no real API client.
+
+    Without this, a developer with a real key in the environment (or in the per-user env
+    file) could make a test send data to the API. A test that needs the AI mocks
+    ai_triage.create_client and sets the variables itself.
+    """
+    from phishing_analyzer import ai_triage
+
+    for name in ("ANTHROPIC_API_KEY", "ANALYZER_LLM_MODEL", "ANTHROPIC_BASE_URL"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("ANALYZER_ENV_FILE", str(tmp_path / "no-such-env-file"))
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("a test tried to create a real API client")
+
+    monkeypatch.setattr(ai_triage, "create_client", forbidden)
+
+
 @pytest.fixture(scope="session")
 def rules() -> dict:
     """The shipped rules.yaml, so tests check the real lists, not invented ones."""

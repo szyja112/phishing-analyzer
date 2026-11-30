@@ -54,6 +54,17 @@ GOLDEN = {
             "URGENCY_LANGUAGE",
         },
     ),
+    "prompt_injection.eml": (
+        75,
+        "phishing",
+        {
+            "URL_IP_HOST",
+            "PROMPT_INJECTION_TEXT",  # hidden <div> and an HTML comment talking to an AI
+            "PAYMENT_REQUEST",
+            "URGENCY_LANGUAGE",
+            "URL_NO_TLS",
+        },
+    ),
     "punycode_lookalike.eml": (
         95,
         "phishing",

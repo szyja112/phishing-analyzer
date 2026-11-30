@@ -5,11 +5,19 @@ goes through safe() first: a hostile subject such as "\\x1b[2J" would otherwise 
 analyst's terminal or fake report lines. Links are shown defanged only.
 """
 
+import textwrap
+
 from phishing_analyzer.domains import clean_text
 from phishing_analyzer.models import AnalysisResult
 
 _MAX_URLS_SHOWN = 10
 _MAX_VALUE_CHARS = 160
+# The AI text is long prose, so it is wrapped instead of cut. The limits only protect the
+# report if a rules file allows the model a very long answer.
+_REPORT_WIDTH = 96
+_MAX_AI_SUMMARY_CHARS = 1000
+_MAX_AI_POINT_CHARS = 400
+_MAX_AI_POINTS_SHOWN = 5
 
 _ACTION_TEXT = {
     "none": "No action needed.",
@@ -40,6 +48,13 @@ def safe(value: object, limit: int = _MAX_VALUE_CHARS) -> str:
         return "-"
     text = clean_text(str(value))
     return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def _wrapped(text: str, first_indent: str, next_indent: str) -> list[str]:
+    """Break long text into report lines of at most _REPORT_WIDTH characters."""
+    return textwrap.wrap(
+        text, width=_REPORT_WIDTH, initial_indent=first_indent, subsequent_indent=next_indent
+    ) or [first_indent.rstrip()]
 
 
 def _sender(result: AnalysisResult) -> str:
@@ -125,10 +140,17 @@ def render_text(result: AnalysisResult, color: bool = False) -> str:
         ai = result.ai_analysis
         lines += [
             "",
-            "AI analysis (advisory only, does not change the verdict)",
-            f"  Suggested verdict: {ai.suggested_verdict} (confidence {ai.confidence})",
-            f"  {safe(ai.summary, 300)}",
+            f"AI analysis (advisory only, does not change the verdict; model {safe(ai.model, 60)})",
+            f"  Suggested verdict: {ai.suggested_verdict} (confidence {ai.confidence}), "
+            f"suggested action: {ai.recommended_action}",
         ]
+        if ai.injection_suspected:
+            lines.append("  ! The model suspects the mail tries to manipulate AI analysis.")
+        # Stored already cleaned and capped (ai_triage), cleaned again here: the report never
+        # trusts its input. The whole summary is shown, wrapped like the rest of the report.
+        lines += _wrapped(safe(ai.summary, _MAX_AI_SUMMARY_CHARS), "  ", "  ")
+        for point in ai.reasoning[:_MAX_AI_POINTS_SHOWN]:
+            lines += _wrapped(safe(point, _MAX_AI_POINT_CHARS), "  - ", "    ")
 
     if message.excerpt:
         lines += ["", "Excerpt (sanitized)", f"  {safe(message.excerpt, 600)}"]

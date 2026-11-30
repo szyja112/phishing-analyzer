@@ -3,7 +3,7 @@ from email.message import EmailMessage
 
 import pytest
 
-from phishing_analyzer.parser import InputError, parse_bytes, parse_file
+from phishing_analyzer.parser import InputError, hidden_html_text, parse_bytes, parse_file
 
 LIMIT = 25 * 1024 * 1024
 
@@ -124,6 +124,15 @@ def test_dkim_signature_headers_are_collected():
         b"From: a@example.com\r\n\r\nbody\r\n"
     )
     assert len(parse_bytes(raw, file_name="sig.eml").dkim_signatures) == 2
+
+
+def test_hidden_html_text():
+    html = (
+        "<p>Visible</p><!-- a comment --><div style='display:none'>hidden div</div>"
+        "<span hidden>hidden span</span><script>var x = 'no scripts'</script>"
+    )
+    assert hidden_html_text(html) == "a comment hidden div hidden span"
+    assert hidden_html_text("") == ""
 
 
 def test_null_return_path_means_no_address():

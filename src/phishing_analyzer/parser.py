@@ -6,6 +6,7 @@ hashed and measured, never written to disk or opened.
 """
 
 import hashlib
+import re
 from dataclasses import dataclass, field
 from email import policy
 from email.message import EmailMessage
@@ -13,7 +14,7 @@ from email.parser import BytesParser
 from email.utils import parseaddr
 from pathlib import Path
 
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Comment, Tag
 
 
 class InputError(Exception):
@@ -65,6 +66,36 @@ def html_to_text(html: str) -> str:
     for tag in soup(["script", "style"]):
         tag.decompose()
     return soup.get_text(" ", strip=True)
+
+
+# Inline styles that hide an element from the reader while it stays in the HTML.
+_HIDING_STYLE = re.compile(
+    r"display\s*:\s*none"
+    r"|visibility\s*:\s*hidden"
+    r"|font-size\s*:\s*0(?:\.0+)?\s*(?:px|pt|em|rem|%)?\s*(?:;|!|$)"
+    r"|opacity\s*:\s*0(?:\.0+)?\s*(?:;|!|$)",
+    re.IGNORECASE,
+)
+
+
+def _is_hidden(tag: Tag) -> bool:
+    return tag.has_attr("hidden") or bool(_HIDING_STYLE.search(str(tag.get("style") or "")))
+
+
+def hidden_html_text(html: str) -> str:
+    """Text the reader does not see: HTML comments and elements hidden with CSS or `hidden`.
+
+    Text meant for an AI or a filter, not for the human, is usually placed exactly here.
+    Only inline styles are checked; CSS classes defined elsewhere are out of reach.
+    """
+    if not html:
+        return ""
+    soup = BeautifulSoup(html, "html.parser")
+    for tag in soup(["script", "style"]):
+        tag.decompose()
+    parts = [str(comment) for comment in soup.find_all(string=lambda s: isinstance(s, Comment))]
+    parts += [tag.get_text(" ", strip=True) for tag in soup.find_all(_is_hidden)]
+    return " ".join(part.strip() for part in parts if part.strip())
 
 
 def visible_text(email: ParsedEmail) -> str:

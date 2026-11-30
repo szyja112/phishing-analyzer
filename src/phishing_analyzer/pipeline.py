@@ -13,7 +13,7 @@ from typing import Literal, TypeVar
 
 import yaml
 
-from phishing_analyzer import scoring
+from phishing_analyzer import ai_triage, scoring
 from phishing_analyzer.analyzers import attachments, auth, content, headers, urls
 from phishing_analyzer.dns_resolver import DnsResolver
 from phishing_analyzer.domains import (
@@ -50,7 +50,7 @@ class ConfigError(Exception):
 class AnalyzeOptions:
     config_path: Path | None = None  # None = the rules.yaml shipped with the package
     offline: bool = False
-    ai_mode: Literal["off", "auto", "always"] = "auto"  # used from milestone 6
+    ai_mode: Literal["off", "auto", "always"] = "auto"
     include_excerpt: bool = False
 
 
@@ -67,6 +67,7 @@ class Config:
     content_rules: tuple[content.KeywordRule, ...]
     attachments: attachments.AttachmentSettings
     scoring: scoring.ScoringSettings
+    ai: ai_triage.AiSettings
 
 
 def load_config(path: Path | None = None) -> Config:
@@ -90,6 +91,7 @@ def load_config(path: Path | None = None) -> Config:
             content_rules=content.load_rules(rules["content"]),
             attachments=attachments.AttachmentSettings.from_config(rules["attachments"]),
             scoring=scoring.ScoringSettings.from_config(rules),
+            ai=ai_triage.AiSettings.from_config(rules.get("ai") or {}),
         )
     except (yaml.YAMLError, KeyError, TypeError, ValueError) as exc:
         # A wrong config is a usage problem (exit 1), not a bug in the tool (exit 2).
@@ -194,7 +196,7 @@ def analyze(path: Path, options: AnalyzeOptions | None = None) -> AnalysisResult
         config.scoring,
     )
     excerpt = make_excerpt(email, config.excerpt_chars) if options.include_excerpt else None
-    return AnalysisResult(
+    result = AnalysisResult(
         input=InputInfo(file=email.file_name, sha256=email.sha256, size_bytes=email.size_bytes),
         message=_message_info(email, excerpt),
         authentication=authentication,
@@ -206,6 +208,17 @@ def analyze(path: Path, options: AnalyzeOptions | None = None) -> AnalysisResult
         score=scored.score,
         verdict=scored.verdict,
         recommended_action=scored.recommended_action,
-        ai_analysis=None,  # the advisory AI layer comes in milestone 6
         errors=errors,
     )
+
+    # The advisory AI step runs last, on the finished rule-based result. It can only ADD
+    # ai_analysis (and errors); the verdict, score, indicators and exit code are already fixed.
+    # Its excerpt always hides e-mail addresses and long numbers, even without --include-excerpt.
+    ai_excerpt = make_excerpt(email, config.excerpt_chars, mask_personal=True)
+    ai_analysis, ai_errors = _run_analyzer(
+        "ai",
+        lambda: ai_triage.run(result, ai_excerpt, options.ai_mode, options.offline, config.ai),
+        (None, []),
+        errors,
+    )
+    return result.model_copy(update={"ai_analysis": ai_analysis, "errors": errors + ai_errors})

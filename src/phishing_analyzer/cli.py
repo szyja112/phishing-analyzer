@@ -8,11 +8,15 @@ import argparse
 import logging
 import os
 import sys
+from collections.abc import MutableMapping
 from enum import IntEnum
 from pathlib import Path
 from typing import NoReturn
 
+from dotenv import dotenv_values
+
 from phishing_analyzer import __version__
+from phishing_analyzer.ai_triage import KEY_VARIABLE, MODEL_VARIABLE
 from phishing_analyzer.models import AnalysisResult, Verdict
 from phishing_analyzer.parser import InputError
 from phishing_analyzer.pipeline import AnalyzeOptions, ConfigError, analyze
@@ -105,6 +109,45 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+ENV_FILE_VARIABLE = "ANALYZER_ENV_FILE"
+# The only keys taken from the env file. Anything else in it (ANTHROPIC_BASE_URL above all,
+# which would send the API key to another server) is ignored.
+ALLOWED_ENV_KEYS = (KEY_VARIABLE, MODEL_VARIABLE)
+
+
+def default_env_file() -> Path:
+    """The fixed per-user place for the env file: never the current folder.
+
+    A .env next to downloaded samples could be planted by anyone; a file in the user's own
+    profile folder cannot.
+    """
+    if os.name == "nt":
+        appdata = os.environ.get("APPDATA")
+        base = Path(appdata) if appdata else Path.home() / "AppData" / "Roaming"
+        return base / "phishing-analyzer.env"
+    return Path.home() / ".config" / "phishing-analyzer" / ".env"
+
+
+def load_env_file(environ: MutableMapping[str, str] = os.environ) -> Path | None:
+    """Take ANTHROPIC_API_KEY and ANALYZER_LLM_MODEL from the env file, if there is one.
+
+    The file is ANALYZER_ENV_FILE if set, otherwise default_env_file(). Values already in the
+    real environment win. Returns the file that was read, or None.
+    """
+    path = (
+        Path(environ[ENV_FILE_VARIABLE]) if environ.get(ENV_FILE_VARIABLE) else default_env_file()
+    )
+    if not path.is_file():
+        return None
+    values = dotenv_values(path)  # parses only; unlike load_dotenv it sets nothing by itself
+    for key in ALLOWED_ENV_KEYS:
+        value = values.get(key)
+        if value and not environ.get(key):
+            environ[key] = value
+    logger.debug("env file read: %s", path)  # the path only, never the values
+    return path
+
+
 def _render(result: AnalysisResult, output_format: str, to_terminal: bool) -> str:
     if output_format == "json":
         return render_json(result)
@@ -160,6 +203,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = build_parser().parse_args(argv)
     try:
+        load_env_file()
         return int(_run_analyze(args))
     except Exception as exc:
         # Last line of defense. Only the exception type is logged: the message could contain

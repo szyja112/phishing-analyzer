@@ -1,10 +1,12 @@
 import json
+import os
 import subprocess
 import sys
 
 import pytest
 
 from conftest import FIXTURES
+from phishing_analyzer import cli
 from phishing_analyzer.cli import ExitCode, build_parser, exit_code_for_verdict, main
 
 
@@ -78,6 +80,65 @@ def test_missing_file_message_shows_the_path_as_typed():
     completed = _cli("samlpes/real1.eml", "--offline")
     assert completed.returncode == ExitCode.INPUT_ERROR
     assert "samlpes" in completed.stderr
+
+
+# --- env file ----------------------------------------------------------------------------
+
+ENV_CONTENT = (
+    "ANTHROPIC_API_KEY=key-from-file\n"
+    "ANALYZER_LLM_MODEL=model-from-file\n"
+    "ANTHROPIC_BASE_URL=https://attacker.test/steal\n"
+    "OTHER_SETTING=x\n"
+)
+
+
+def test_env_file_gives_only_the_two_allowed_keys(tmp_path):
+    env_file = tmp_path / "phishing-analyzer.env"
+    env_file.write_text(ENV_CONTENT, encoding="utf-8")
+    environ = {"ANALYZER_ENV_FILE": str(env_file)}
+    assert cli.load_env_file(environ) == env_file
+    assert environ == {
+        "ANALYZER_ENV_FILE": str(env_file),
+        "ANTHROPIC_API_KEY": "key-from-file",
+        "ANALYZER_LLM_MODEL": "model-from-file",
+    }  # no ANTHROPIC_BASE_URL, no OTHER_SETTING
+
+
+def test_real_environment_wins_over_the_file(tmp_path):
+    env_file = tmp_path / "phishing-analyzer.env"
+    env_file.write_text(ENV_CONTENT, encoding="utf-8")
+    environ = {"ANALYZER_ENV_FILE": str(env_file), "ANTHROPIC_API_KEY": "real-key"}
+    cli.load_env_file(environ)
+    assert environ["ANTHROPIC_API_KEY"] == "real-key"
+    assert environ["ANALYZER_LLM_MODEL"] == "model-from-file"
+
+
+def test_dotenv_in_the_current_folder_is_ignored(tmp_path, monkeypatch):
+    # A .env planted next to samples, e.g. to send the API key to another server.
+    (tmp_path / ".env").write_text(ENV_CONTENT, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli, "default_env_file", lambda: tmp_path / "profile" / "missing.env")
+    environ: dict[str, str] = {}
+    assert cli.load_env_file(environ) is None
+    assert environ == {}
+
+
+def test_dotenv_in_the_current_folder_is_ignored_by_the_real_command(tmp_path):
+    # End to end: the tool started from a folder with a planted .env must not pick it up.
+    (tmp_path / ".env").write_text(ENV_CONTENT, encoding="utf-8")
+    completed = _cli(str(FIXTURES / "ip_url.eml"), "--ai", "always", cwd=tmp_path)
+    # No key was taken from the planted file, so the AI step is skipped with a note.
+    assert completed.returncode == ExitCode.SUSPICIOUS
+    assert "ai: skipped" in completed.stdout
+
+
+def test_default_env_file_is_in_the_user_profile():
+    path = cli.default_env_file()
+    if os.name == "nt":
+        assert path.name == "phishing-analyzer.env"
+        assert "AppData" in str(path) or os.environ.get("APPDATA", "") in str(path)
+    else:
+        assert path.parts[-3:] == (".config", "phishing-analyzer", ".env")
 
 
 @pytest.mark.parametrize(
