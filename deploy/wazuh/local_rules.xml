@@ -1,0 +1,84 @@
+<!--
+  Wazuh rules for the Phishing Email Analyzer (jsonl events, schema 1.2).
+
+  Where: on the Wazuh MANAGER, in /var/ossec/etc/rules/local_rules.xml (or a new file in
+  /var/ossec/etc/rules/), then: sudo systemctl restart wazuh-manager
+  Test first: /var/ossec/bin/wazuh-logtest with the lines of deploy/wazuh/test_events.jsonl
+  (see docs/wazuh.md for the rule each line must reach).
+
+  How it works: the base rule 100100 catches every event of the tool (level 0 = no alert on its
+  own). Its children raise the level by verdict. Wazuh reports the deepest child that matches,
+  so a phishing mail with known malware ends at 100106, not at 100105.
+
+  Descriptions use only values the tool computed itself (verdict, score, sender domain), never
+  the subject: the subject is written by the sender of the mail.
+  Custom rule IDs must be between 100000 and 120000 (Wazuh documentation).
+-->
+<group name="phishing_analyzer,">
+
+  <rule id="100100" level="0">
+    <decoded_as>json</decoded_as>
+    <field name="event">^phishing_analysis$</field>
+    <description>Phishing analyzer: mail analyzed</description>
+    <options>no_full_log</options>
+  </rule>
+
+  <!-- Level 3: logged, so the dashboard shows that the tool is working. -->
+  <rule id="100101" level="3">
+    <if_sid>100100</if_sid>
+    <field name="verdict">^clean$</field>
+    <description>Phishing analyzer: clean mail from $(from_domain), score $(score)</description>
+    <options>no_full_log</options>
+  </rule>
+
+  <!-- A clean verdict with errors (a check failed, DNS did not answer...) may be incomplete. -->
+  <rule id="100102" level="5">
+    <if_sid>100101</if_sid>
+    <field name="error_count" negate="yes">^0$</field>
+    <description>Phishing analyzer: clean mail from $(from_domain), but the analysis had $(error_count) errors</description>
+    <options>no_full_log</options>
+  </rule>
+
+  <rule id="100103" level="7">
+    <if_sid>100100</if_sid>
+    <field name="verdict">^suspicious$</field>
+    <description>Phishing analyzer: suspicious mail from $(from_domain), score $(score), manual review needed</description>
+    <options>no_full_log</options>
+    <mitre>
+      <id>T1566</id>
+    </mitre>
+  </rule>
+
+  <!-- The advisory AI thinks the mail is worse than the rules say: look at it first. -->
+  <rule id="100104" level="8">
+    <if_sid>100103</if_sid>
+    <field name="ai_disagrees">^true$</field>
+    <description>Phishing analyzer: suspicious mail from $(from_domain), the AI suggests $(ai_suggested_verdict)</description>
+    <options>no_full_log</options>
+    <mitre>
+      <id>T1566</id>
+    </mitre>
+  </rule>
+
+  <rule id="100105" level="10">
+    <if_sid>100100</if_sid>
+    <field name="verdict">^phishing$</field>
+    <description>Phishing analyzer: phishing mail from $(from_domain), score $(score)</description>
+    <options>no_full_log</options>
+    <mitre>
+      <id>T1566</id>
+    </mitre>
+  </rule>
+
+  <!-- Matches the flat field, not the indicator list: a plain value is matched reliably. -->
+  <rule id="100106" level="12">
+    <if_sid>100105</if_sid>
+    <field name="malware_attachment">^true$</field>
+    <description>Phishing analyzer: mail from $(from_domain) carries a known malware attachment</description>
+    <options>no_full_log</options>
+    <mitre>
+      <id>T1566.001</id>
+    </mitre>
+  </rule>
+
+</group>

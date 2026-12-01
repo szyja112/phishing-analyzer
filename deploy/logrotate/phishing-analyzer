@@ -1,0 +1,15 @@
+# logrotate configuration for the analyzer's event log. Copy to /etc/logrotate.d/phishing-analyzer.
+# The path must be the same as in the tool's --output and in the Wazuh agent's <localfile>.
+#
+# create: after rotation a new empty file is made with these rights, so the tool can append
+# to it again. Replace "phishing" with the user and group that run the analyzer. 0640 = the
+# owner writes, the group reads (the mail subjects in the log are not for everyone).
+/var/log/phishing-analyzer/events.jsonl {
+    daily
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    create 0640 phishing phishing
+}

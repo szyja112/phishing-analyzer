@@ -1,0 +1,16 @@
+<!--
+  Wazuh AGENT configuration: tells the agent to read the analyzer's event log.
+
+  Where: inside <ossec_config> ... </ossec_config> of the agent's ossec.conf (on Linux usually
+  /var/ossec/etc/ossec.conf; to be confirmed in the lab), then:
+  sudo systemctl restart wazuh-agent   (to be confirmed in the lab)
+
+  log_format json = one JSON object per line, which is exactly what the tool appends with the
+  jsonl format and this file as output (see docs/wazuh.md for the full command; a double
+  hyphen cannot be written inside an XML comment).
+  The path is an example; use the same path for the tool, the agent and logrotate.
+-->
+<localfile>
+  <log_format>json</log_format>
+  <location>/var/log/phishing-analyzer/events.jsonl</location>
+</localfile>

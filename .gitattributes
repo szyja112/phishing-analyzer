@@ -1,3 +1,7 @@
 # Keep .eml fixtures byte-for-byte as committed: line-ending conversion on Windows would
 # change their SHA-256 and break DKIM signatures in later tests.
 *.eml -text
+
+# Files copied to the Linux lab (Wazuh, logrotate) keep LF line endings even in a Windows
+# checkout: a CRLF can break logrotate and makes the files differ from what was tested.
+deploy/** text eol=lf
