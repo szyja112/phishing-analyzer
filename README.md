@@ -35,7 +35,7 @@ The tool works from start to end: one command gives the verdict, a report and an
 | 5 | Score and verdict, three report formats, exit codes | done |
 | 6 | Optional AI explanation, protection against prompt injection | done |
 | 7 | Optional lookups in malware databases (MalwareBazaar, VirusTotal, URLhaus) | done |
-| 8 | Sending results to the Wazuh SIEM, documentation | next |
+| 8 | Sending results to the Wazuh SIEM, MITRE ATT&CK, documentation | in progress: MITRE and Wazuh files done, lab test and docs next |
 
 ## Install
 
@@ -361,6 +361,66 @@ The AI text is the model's real answer from that run; its summary was longer and
 here at `[...]`. The run did not use `--offline`, so DNS was checked for real: the `.test`
 domain has no DMARC record, which adds `DMARC_MISSING`.
 
+## Sending results to Wazuh (SIEM)
+
+[Wazuh](https://wazuh.com/) is a free SIEM: it collects logs and shows alerts. The tool does not
+talk to Wazuh itself. It only adds one line per mail to a log file, and the Wazuh agent reads
+that file:
+
+```
+phishing-analyzer → events.jsonl → Wazuh agent → Wazuh manager → alert
+```
+
+Everything needed is in the [`deploy/`](deploy/) folder:
+
+| File | Where it goes | What it does |
+|---|---|---|
+| [`deploy/wazuh/local_rules.xml`](deploy/wazuh/local_rules.xml) | Wazuh manager: `/var/ossec/etc/rules/local_rules.xml` | turns each line into an alert with a level |
+| [`deploy/wazuh/localfile.xml`](deploy/wazuh/localfile.xml) | Wazuh agent: its `ossec.conf` | tells the agent to read the log file as JSON |
+| [`deploy/logrotate/phishing-analyzer`](deploy/logrotate/phishing-analyzer) | `/etc/logrotate.d/` | starts a new log file every day, keeps 14 days |
+| [`deploy/wazuh/test_events.jsonl`](deploy/wazuh/test_events.jsonl) | nowhere: for testing | six made-up lines, one for each alert level |
+
+**Alert levels.** The higher the level, the more urgent (Wazuh uses 0 to 16):
+
+| Rule | Level | When |
+|---|---|---|
+| 100100 | 0 | every line of the tool (base rule, no alert on its own) |
+| 100101 | 3 | `clean`: shows that the tool works |
+| 100102 | 5 | `clean`, but some check failed, so the result may be incomplete |
+| 100103 | 7 | `suspicious`: someone should check the mail by hand |
+| 100104 | 8 | `suspicious`, and the AI thinks it is worse |
+| 100105 | 10 | `phishing` |
+| 100106 | 12 | `phishing` with a known malware attachment |
+
+The alert title uses only what the tool worked out (verdict, score, sender domain), never the
+mail's subject: the subject is written by the attacker. The MITRE ATT&CK techniques travel in
+the event (`mitre_techniques`), so the alert shows them too.
+
+**Short setup** (Linux, as root or with `sudo`):
+
+1. On the **manager**, add the `<group>` block from `local_rules.xml` to the end of
+   `/var/ossec/etc/rules/local_rules.xml`.
+2. Test it before anything else: run `/var/ossec/bin/wazuh-logtest` and paste the lines of
+   `test_events.jsonl` one by one. Each line must reach the rule in the table above, in the
+   same order (100101 to 100106).
+3. Restart the manager: `systemctl restart wazuh-manager`.
+4. On the **agent** (the machine where the tool runs), put the block from `localfile.xml`
+   inside `<ossec_config>` of the agent's `ossec.conf` and restart it:
+   `systemctl restart wazuh-agent`.
+5. Run the tool with the jsonl format and the same file:
+
+   ```
+   phishing-analyzer analyze mail.eml --format jsonl --output /var/log/phishing-analyzer/events.jsonl
+   ```
+
+The path `/var/log/phishing-analyzer/events.jsonl` is only an example. Use the same path in
+the tool, in `localfile.xml` and in the logrotate file.
+
+**Not tested on a real Wazuh yet.** The rules were checked by the automatic tests (rule IDs,
+field names, and a small simulator that shows which rule each test line reaches), not by a
+running Wazuh. Two things still have to be confirmed with `wazuh-logtest`: how Wazuh shows
+`true`/`false` values (rules 100104 and 100106 depend on it), and the agent restart command.
+
 ## Why it works this way
 
 Each of these choices avoids a common mistake:
@@ -444,4 +504,5 @@ domains it flags by mistake.
 | `src/phishing_analyzer/rules.yaml` | all points, word lists and limits |
 | `tests/` | tests; `tests/fixtures/` has the test mails, `tests/data/` the measurement data |
 | `tools/` | a script used once to make the measurement data (not part of the tool) |
+| `deploy/` | files for the Wazuh manager, the Wazuh agent and logrotate |
 | `docs/` | known limitations |
