@@ -49,6 +49,21 @@ thresholds:
 hard_override:
   - REPUTATION_HASH_MALICIOUS
 
+# MITRE ATT&CK techniques the indicators point to (IDs and names checked on attack.mitre.org,
+# ATT&CK content v20.1, 2026-12-01). An indicator lists them under `mitre`. The result shows
+# them only for suspicious and phishing mails. When none of the indicators of such a mail has
+# a technique, the parent T1566 Phishing is shown. A test checks that every ID used below is
+# in this table and that every entry here is used.
+mitre:
+  T1566: "Phishing"
+  T1566.001: "Phishing: Spearphishing Attachment"
+  T1566.002: "Phishing: Spearphishing Link"
+  T1598.002: "Phishing for Information: Spearphishing Attachment"
+  T1598: "Phishing for Information"
+  T1583.001: "Acquire Infrastructure: Domains"
+  T1684.001: "Social Engineering: Impersonation"
+  T1684.002: "Social Engineering: Email Spoofing"
+
 # Optional threat-intel lookups, only with --reputation (never with --offline).
 # Sent: SHA-256 hashes of attachments and bare host names. Never the body, never a full URL.
 reputation:
@@ -112,6 +127,9 @@ indicators:
     description: DKIM signature is present but does not verify.
   DMARC_FAIL:
     category: auth
+    # Only DMARC means "the From domain was faked": SPF or DKIM alone can fail for a real
+    # sender (forwarding, a re-encoded mail), so they have no technique.
+    mitre: [T1684.002]
     weight: 25
     description: DMARC failed - neither SPF nor DKIM passed in alignment with the From domain.
   DMARC_MISSING:
@@ -141,10 +159,12 @@ indicators:
     description: Return-Path uses a different organizational domain than From (common for legitimate mailing services, hence the lower weight).
   DISPLAY_NAME_SPOOF:
     category: headers
+    mitre: [T1684.001]
     weight: 15
     description: The display name claims a known brand or another address, but the real sender domain differs.
   SENDER_BRAND_LOOKALIKE:
     category: headers
+    mitre: [T1684.001, T1583.001]
     # As heavy as URL_BRAND_LOOKALIKE: a sender domain registered to imitate a brand is the
     # same deliberate deception as a look-alike link, and it passes SPF/DKIM/DMARC easily.
     weight: 30
@@ -153,34 +173,42 @@ indicators:
   # --- URLs -----------------------------------------------------------------------------
   URL_TEXT_MISMATCH:
     category: url
+    mitre: [T1566.002]
     weight: 30
     description: The visible link text shows a different domain than the link target.
   URL_IP_HOST:
     category: url
+    mitre: [T1566.002]
     weight: 25
     description: The link points to a raw IP address instead of a domain name.
   URL_PUNYCODE:
     category: url
+    mitre: [T1566.002, T1583.001]
     weight: 20
     description: The link host uses punycode (IDN), which can hide look-alike characters.
   URL_BRAND_LOOKALIKE:
     category: url
+    mitre: [T1566.002, T1583.001]
     weight: 30
     description: The link domain imitates a known brand but is not one of its legitimate domains.
   URL_SHORTENER:
     category: url
+    mitre: [T1566.002]
     weight: 10
     description: The link uses a URL shortener that hides the real target.
   URL_SUSPICIOUS_TLD:
     category: url
+    mitre: [T1566.002]
     weight: 10
     description: The link domain uses a top-level domain often abused for phishing.
   URL_USERINFO_AT:
     category: url
+    mitre: [T1566.002]
     weight: 20
     description: The link contains user@host, which makes the real host hard to see.
   URL_MANY_SUBDOMAINS:
     category: url
+    mitre: [T1566.002]
     weight: 10
     description: The link host has an unusually deep chain of subdomains.
   URL_NO_TLS:
@@ -189,6 +217,7 @@ indicators:
     description: The link uses plain http instead of https.
   URL_LIMIT_EXCEEDED:
     category: url
+    # No technique: too many links is a limit of this tool, not proof of an attack.
     weight: 10
     description: The mail has more links than the analysis limit, so some links were not checked.
   DOMAIN_YOUNG:
@@ -197,6 +226,8 @@ indicators:
     description: The link domain was registered less than 30 days ago.
   BODY_PASSWORD_FORM:
     category: url
+    # The parent technique, not "Spearphishing Link": the form is in the mail itself.
+    mitre: [T1598]
     weight: 20
     description: The HTML body contains a form with a password field.
 
@@ -211,6 +242,8 @@ indicators:
     description: The text threatens consequences such as account blocking or legal action.
   CREDENTIAL_REQUEST:
     category: content
+    # The parent technique: the request is in the text, it does not have to come with a link.
+    mitre: [T1598]
     weight: 15
     description: The text asks for a login, password, PIN or account verification.
   PAYMENT_REQUEST:
@@ -227,44 +260,53 @@ indicators:
   # --- Attachments ----------------------------------------------------------------------
   ATTACH_DANGEROUS_EXT:
     category: attachment
+    mitre: [T1566.001]
     weight: 30
     description: An attachment has an executable or script extension.
   ATTACH_DOUBLE_EXT:
     category: attachment
+    mitre: [T1566.001]
     weight: 35
     description: An attachment hides an executable behind a document extension (e.g. invoice.pdf.exe).
   ATTACH_MACRO_OFFICE:
     category: attachment
+    mitre: [T1566.001]
     weight: 25
     description: An attachment is a macro-enabled Office file.
   ATTACH_HTML:
     category: attachment
+    mitre: [T1566.001, T1598.002]
     weight: 20
     description: An attachment is an HTML or SVG file, often used for local phishing pages.
   ATTACH_ARCHIVE:
     category: attachment
+    mitre: [T1566.001]
     weight: 10
     description: An attachment is an archive or disk image, which can hide its content from scanners.
 
   # --- Reputation (only with --reputation) ----------------------------------------------
   REPUTATION_HASH_MALICIOUS:
     category: reputation
+    mitre: [T1566.001]
     # Also in hard_override: the attachment is known malware, so the verdict is phishing
     # whatever else the mail looks like. 60 alone already reaches the phishing threshold.
     weight: 60
     description: An attachment is known malware (MalwareBazaar, or VirusTotal with enough engines).
   REPUTATION_HASH_SUSPICIOUS:
     category: reputation
+    mitre: [T1566.001]
     # A few engines only: often a false positive, so a medium weight and no override.
     weight: 20
     description: A few VirusTotal engines flag an attachment as malicious.
   REPUTATION_DOMAIN_LISTED:
     category: reputation
+    mitre: [T1566.002]
     # Active malware URLs on the same host right now. Not an override: the host may be shared.
     weight: 40
     description: A link or sender host has malware URLs that are still online in URLhaus.
   REPUTATION_DOMAIN_HISTORY:
     category: reputation
+    mitre: [T1566.002]
     # Only old, offline URLs: the host was abused once, which may be long ago.
     weight: 15
     description: A link or sender host had malware URLs in URLhaus in the past (all offline now).

@@ -85,6 +85,11 @@ Indicators (6)
    +10  THREAT_LANGUAGE: matched: 'przesylka zostanie zwrocona'
    +10  URGENCY_LANGUAGE: matched: 'w ciagu 24 godzin'
 
+MITRE ATT&CK
+  T1566.002  Phishing: Spearphishing Link
+  T1583.001  Acquire Infrastructure: Domains
+  T1684.001  Social Engineering: Impersonation
+
 URLs (1 found, 1 checked)
   hxxps://inpost-doplata[.]test/blik  [URL_BRAND_LOOKALIKE]
 
@@ -99,6 +104,10 @@ How to read it:
 
 - The first line is the result: the verdict and the score.
 - Each line under **Indicators** is one problem: its points, its name and the proof.
+- **MITRE ATT&CK** lists the attack techniques the indicators point to, with the official
+  names: here a phishing link (`T1566.002`), a domain registered to look like a brand
+  (`T1583.001`) and pretending to be InPost (`T1684.001`). It appears only for `suspicious`
+  and `phishing` mails. The mapping is in `rules.yaml` (section `mitre`).
 - Links are **defanged** (`hxxps://evil[.]example`): they cannot be clicked by accident.
 - SPF and DMARC show `temperror` only because `--offline` turns DNS off. Without `--offline`
   the tool checks them for real.
@@ -156,7 +165,7 @@ phishing-analyzer analyze mail.eml --format jsonl --output events.jsonl
 A `jsonl` line has no mail text and no links, only the result, the indicator names and counts:
 
 ```
-{"event":"phishing_analysis","schema_version":"1.1","timestamp":"2026-11-30T20:55:38Z","analysis_id":"4ed34323-dabd-4fc8-b6ac-03b21c290aa2","input_sha256":"41ce90ae6c3044ea234e4293efcf01c5ba2703a9bfd8f09a80f339d7735e62fc","message_id":"<parcel-001@inpost-dostawa.test>","verdict":"phishing","score":100,"recommended_action":"block_sender","from_domain":"inpost-dostawa.test","subject":"Twoja paczka czeka - wymagana dopłata","indicators":["SENDER_BRAND_LOOKALIKE","URL_BRAND_LOOKALIKE","DISPLAY_NAME_SPOOF","PAYMENT_REQUEST","THREAT_LANGUAGE","URGENCY_LANGUAGE"],"url_count":1,"attachment_count":0,"error_count":0,"reputation_used":false,"reputation_hits":0,"ai_used":false,"ai_suggested_verdict":null,"ai_disagrees":false}
+{"event":"phishing_analysis","schema_version":"1.2","timestamp":"2026-12-01T08:17:41Z","analysis_id":"7e3658b3-c49d-427c-8c60-8b02568f43e3","input_sha256":"41ce90ae6c3044ea234e4293efcf01c5ba2703a9bfd8f09a80f339d7735e62fc","message_id":"<parcel-001@inpost-dostawa.test>","verdict":"phishing","score":100,"recommended_action":"block_sender","from_domain":"inpost-dostawa.test","subject":"Twoja paczka czeka - wymagana dopłata","indicators":["SENDER_BRAND_LOOKALIKE","URL_BRAND_LOOKALIKE","DISPLAY_NAME_SPOOF","PAYMENT_REQUEST","THREAT_LANGUAGE","URGENCY_LANGUAGE"],"mitre_techniques":["T1566.002","T1583.001","T1684.001"],"url_count":1,"attachment_count":0,"error_count":0,"reputation_used":false,"reputation_hits":0,"malware_attachment":false,"ai_used":false,"ai_suggested_verdict":null,"ai_disagrees":false}
 ```
 
 **Exit codes**, so scripts can react to the result:
@@ -312,6 +321,9 @@ Indicators (6)
    +10  URGENCY_LANGUAGE: matched: 'w ciagu 24 godzin'
     +5  DMARC_MISSING: no DMARC record for biuro-uslug.test or its organizational domain
     +5  URL_NO_TLS: hxxp://203[.]0[.]113[.]20/faktura
+
+MITRE ATT&CK
+  T1566.002  Phishing: Spearphishing Link
 
 URLs (1 found, 1 checked)
   hxxp://203[.]0[.]113[.]20/faktura  [URL_IP_HOST, URL_NO_TLS]

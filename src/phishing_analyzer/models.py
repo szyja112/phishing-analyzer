@@ -13,8 +13,10 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 # 1.1: the "reputation" section (json) and reputation_used / reputation_hits (jsonl) were
-# added. Nothing was renamed or removed, so a reader of 1.0 output keeps working.
-SCHEMA_VERSION = "1.1"
+# added. 1.2: MITRE ATT&CK techniques (indicators[].mitre, mitre_techniques) and the jsonl
+# fields mitre_techniques / malware_attachment. Nothing was renamed or removed, so a reader of
+# older output keeps working.
+SCHEMA_VERSION = "1.2"
 
 
 class IndicatorId(StrEnum):
@@ -254,6 +256,13 @@ class Indicator(ContractModel):
     weight: int
     description: str
     evidence: str
+    # MITRE ATT&CK technique IDs this indicator points to (from rules.yaml), e.g. "T1566.002".
+    mitre: list[str] = Field(default_factory=list)
+
+
+class MitreTechnique(ContractModel):
+    id: str  # e.g. "T1566.001"
+    name: str  # official ATT&CK name, e.g. "Phishing: Spearphishing Attachment"
 
 
 class AiAnalysis(ContractModel):
@@ -286,6 +295,9 @@ class AnalysisResult(ContractModel):
     attachments: list[AttachmentInfo] = Field(default_factory=list)
     reputation: ReputationResult = Field(default_factory=ReputationResult)
     indicators: list[Indicator] = Field(default_factory=list)
+    # ATT&CK techniques of the indicators, only for suspicious and phishing mails (a clean mail
+    # with a plain http link is not an attack). Sorted by ID, each once.
+    mitre_techniques: list[MitreTechnique] = Field(default_factory=list)
     score: int = Field(ge=0, le=100)
     verdict: Verdict
     # Follows the rule-based verdict (mapping in rules.yaml), never the AI.
@@ -310,6 +322,7 @@ class JsonlEvent(ContractModel):
     from_domain: str | None = None
     subject: str | None = None
     indicators: list[IndicatorId] = Field(default_factory=list)
+    mitre_techniques: list[str] = Field(default_factory=list)  # IDs only, e.g. ["T1566.001"]
     # ALL distinct URLs in the mail (urls_total), not only the analyzed ones, so a mail that
     # hides its malicious link behind hundreds of harmless ones stands out in the SIEM.
     url_count: int = Field(ge=0)
@@ -320,6 +333,9 @@ class JsonlEvent(ContractModel):
     # Whether threat-intel lookups ran, and how many of them found something.
     reputation_used: bool = False
     reputation_hits: int = Field(default=0, ge=0)
+    # True when an attachment is known malware (REPUTATION_HASH_MALICIOUS). A flat field on
+    # purpose: a SIEM rule matches a plain value more reliably than an item inside a list.
+    malware_attachment: bool = False
     ai_used: bool = False
     ai_suggested_verdict: Verdict | None = None
     # True only when the AI suggests a MORE severe verdict than the rules. Always a boolean

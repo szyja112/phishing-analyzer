@@ -5,8 +5,9 @@ come from rules.yaml here, so all tuning happens in one config file and the verd
 explainable as "these indicators, these weights, this sum".
 """
 
+import re
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import get_args
 
 from phishing_analyzer.models import (
@@ -15,6 +16,7 @@ from phishing_analyzer.models import (
     Finding,
     Indicator,
     IndicatorId,
+    MitreTechnique,
     RecommendedAction,
     Verdict,
     format_examples,
@@ -43,11 +45,18 @@ LOW_CONFIDENCE_INDICATORS = {
 _RECOMMENDED_ACTIONS = frozenset(get_args(RecommendedAction))
 
 
+# Shown for a suspicious or phishing mail whose indicators have no more specific technique.
+PARENT_TECHNIQUE = "T1566"
+# "T1566" or "T1566.001": a technique, optionally with a sub-technique.
+_TECHNIQUE_ID = re.compile(r"T\d{4}(\.\d{3})?")
+
+
 @dataclass(frozen=True)
 class IndicatorRule:
     category: str
     weight: int
     description: str
+    mitre: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -58,6 +67,7 @@ class ScoringSettings:
     hard_override: frozenset[IndicatorId]
     low_confidence_factor: float
     recommended_actions: dict[str, RecommendedAction]
+    mitre_names: dict[str, str] = field(default_factory=dict)
 
     @classmethod
     def from_config(cls, rules: dict) -> "ScoringSettings":
@@ -67,6 +77,7 @@ class ScoringSettings:
                 category=str(entry["category"]),
                 weight=int(entry["weight"]),
                 description=str(entry["description"]),
+                mitre=tuple(str(technique) for technique in entry.get("mitre") or []),
             )
             for name, entry in rules["indicators"].items()
         }
@@ -74,6 +85,15 @@ class ScoringSettings:
         if missing:
             # A missing weight would only show up as a crash in the middle of an analysis.
             raise ValueError(f"indicators missing in rules.yaml: {sorted(missing)}")
+
+        mitre_names = {str(key): str(name) for key, name in (rules.get("mitre") or {}).items()}
+        if any(not _TECHNIQUE_ID.fullmatch(key) for key in mitre_names):
+            raise ValueError("mitre: every key must look like T1566 or T1566.001")
+        used = {technique for rule in indicators.values() for technique in rule.mitre}
+        unnamed = (used | {PARENT_TECHNIQUE}) - set(mitre_names)
+        if unnamed:
+            # A technique without a name would show up in reports as a bare, unexplained code.
+            raise ValueError(f"mitre: missing names for {sorted(unnamed)}")
 
         thresholds = rules["thresholds"]
         suspicious, phishing = int(thresholds["suspicious"]), int(thresholds["phishing"])
@@ -98,6 +118,7 @@ class ScoringSettings:
             hard_override=frozenset(IndicatorId(i) for i in rules.get("hard_override") or []),
             low_confidence_factor=factor,
             recommended_actions=actions,
+            mitre_names=mitre_names,
         )
 
 
@@ -107,6 +128,23 @@ class ScoreResult:
     score: int
     verdict: Verdict
     recommended_action: RecommendedAction
+    mitre_techniques: list[MitreTechnique] = field(default_factory=list)
+
+
+def mitre_techniques(
+    indicators: Iterable[Indicator], verdict: Verdict, names: dict[str, str]
+) -> list[MitreTechnique]:
+    """ATT&CK techniques of a suspicious or phishing mail, sorted by ID, each once.
+
+    A clean mail gets none: a plain http link in a newsletter is not an attack. A bad mail
+    whose indicators have no specific technique (only wording or failed SPF) gets the parent
+    T1566 Phishing, so the SIEM always sees a technique on an alert.
+    """
+    if verdict == "clean":
+        return []
+    found = {technique for indicator in indicators for technique in indicator.mitre}
+    ids = sorted(found or {PARENT_TECHNIQUE})
+    return [MitreTechnique(id=technique, name=names[technique]) for technique in ids]
 
 
 def _merge(findings: Iterable[Finding]) -> dict[IndicatorId, str]:
@@ -146,6 +184,7 @@ def score(
                 weight=weight,
                 description=rule.description,
                 evidence=evidence,
+                mitre=list(rule.mitre),
             )
         )
     # Heaviest first for the analyst; the ID breaks ties so the order never changes between runs.
@@ -165,4 +204,5 @@ def score(
         score=total,
         verdict=verdict,
         recommended_action=settings.recommended_actions[verdict],
+        mitre_techniques=mitre_techniques(indicators, verdict, settings.mitre_names),
     )

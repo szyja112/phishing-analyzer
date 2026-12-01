@@ -45,6 +45,7 @@ def test_top_level_key_order_matches_contract():
         "attachments",
         "reputation",
         "indicators",
+        "mitre_techniques",
         "score",
         "verdict",
         "recommended_action",

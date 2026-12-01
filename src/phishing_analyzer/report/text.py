@@ -135,6 +135,10 @@ def render_text(result: AnalysisResult, color: bool = False) -> str:
         f"  {indicator.weight:+4d}  {indicator.id.value}: {safe(indicator.evidence)}"
         for indicator in result.indicators
     ] or ["  none"]
+    if result.mitre_techniques:
+        lines.append("")
+        lines.append("MITRE ATT&CK")
+        lines += [f"  {technique.id}  {technique.name}" for technique in result.mitre_techniques]
 
     lines += ["", f"URLs ({result.urls_total} found, {result.urls_analyzed} checked)"]
     for url in result.urls[:_MAX_URLS_SHOWN]:

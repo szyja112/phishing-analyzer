@@ -486,7 +486,8 @@ def test_confirmed_hash_forces_phishing_end_to_end(fixture_path, online_without_
     event = to_jsonl_event(result)
     assert event.reputation_used is True
     assert event.reputation_hits >= 1
-    assert event.schema_version == "1.1"
+    assert event.malware_attachment is True  # the flat field the Wazuh rule matches on
+    assert "T1566.001" in event.mitre_techniques
     report = render_text(result)
     assert "Reputation (" in report and "malwarebazaar hash" in report
 

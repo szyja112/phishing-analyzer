@@ -253,6 +253,7 @@ def analyze(path: Path, options: AnalyzeOptions | None = None) -> AnalysisResult
         attachments=attachment_infos,
         reputation=reputation_result,
         indicators=scored.indicators,
+        mitre_techniques=scored.mitre_techniques,
         score=scored.score,
         verdict=scored.verdict,
         recommended_action=scored.recommended_action,

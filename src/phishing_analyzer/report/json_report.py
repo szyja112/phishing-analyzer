@@ -9,6 +9,7 @@ from phishing_analyzer.models import (
     REPUTATION_HITS,
     VERDICT_SEVERITY,
     AnalysisResult,
+    IndicatorId,
     JsonlEvent,
 )
 
@@ -36,12 +37,16 @@ def to_jsonl_event(result: AnalysisResult) -> JsonlEvent:
         from_domain=domain_of_address(result.message.from_.address),
         subject=subject[:_MAX_SUBJECT_CHARS] if subject else None,
         indicators=[indicator.id for indicator in result.indicators],
+        mitre_techniques=[technique.id for technique in result.mitre_techniques],
         url_count=result.urls_total,  # all URLs, not only the analyzed ones
         attachment_count=len(result.attachments),
         error_count=len(result.errors),
         reputation_used=result.reputation.enabled,
         reputation_hits=sum(
             1 for lookup in result.reputation.lookups if lookup.result in REPUTATION_HITS
+        ),
+        malware_attachment=any(
+            indicator.id == IndicatorId.REPUTATION_HASH_MALICIOUS for indicator in result.indicators
         ),
         ai_used=ai is not None,
         ai_suggested_verdict=ai.suggested_verdict if ai else None,
