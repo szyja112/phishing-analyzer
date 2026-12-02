@@ -137,6 +137,22 @@ def default_env_file() -> Path:
     return Path.home() / ".config" / "phishing-analyzer" / ".env"
 
 
+def _warn_about_misplaced_env_file(expected: Path) -> None:
+    """A common mistake: "<folder>/phishing-analyzer/.env" instead of "phishing-analyzer.env".
+
+    Only a hint on stderr, the misplaced file is NOT read: the tool reads exactly one known
+    place. The paths go to the log only, never into the result.
+    """
+    misplaced = expected.with_suffix("") / ".env"
+    if expected.suffix == ".env" and misplaced.is_file():
+        logger.warning(
+            "env file not found at %s, but %s exists; move it there or set %s",
+            expected,
+            misplaced,
+            ENV_FILE_VARIABLE,
+        )
+
+
 def load_env_file(environ: MutableMapping[str, str] = os.environ) -> Path | None:
     """Take the keys in ALLOWED_ENV_KEYS from the env file, if there is one.
 
@@ -150,6 +166,7 @@ def load_env_file(environ: MutableMapping[str, str] = os.environ) -> Path | None
         Path(environ[ENV_FILE_VARIABLE]) if environ.get(ENV_FILE_VARIABLE) else default_env_file()
     )
     if not path.is_file():
+        _warn_about_misplaced_env_file(path)
         return None
     values = dotenv_values(path)  # parses only; unlike load_dotenv it sets nothing by itself
     for key in ALLOWED_ENV_KEYS:

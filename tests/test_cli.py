@@ -119,6 +119,21 @@ def test_env_file_gives_the_threat_intel_keys(tmp_path):
     }
 
 
+def test_misplaced_env_file_gives_a_hint_but_is_not_read(tmp_path, monkeypatch, caplog):
+    # "phishing-analyzer\.env" (a folder) instead of the file "phishing-analyzer.env".
+    (tmp_path / "phishing-analyzer").mkdir()
+    (tmp_path / "phishing-analyzer" / ".env").write_text(
+        "ABUSECH_AUTH_KEY=abuse-from-wrong-place\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(cli, "default_env_file", lambda: tmp_path / "phishing-analyzer.env")
+    environ: dict[str, str] = {}
+    with caplog.at_level("WARNING", logger="phishing_analyzer"):
+        assert cli.load_env_file(environ) is None
+    assert environ == {}  # never read from the wrong place
+    assert "move it there" in caplog.text
+    assert "abuse-from-wrong-place" not in caplog.text  # the hint never shows a value
+
+
 def test_reputation_flag_is_off_by_default():
     parser = cli.build_parser()
     assert parser.parse_args(["analyze", "x.eml"]).reputation is False

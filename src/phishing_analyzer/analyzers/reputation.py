@@ -456,8 +456,16 @@ class _Session:
         return lookup
 
 
-def _findings(lookups: Sequence[ReputationLookup], names: Mapping[str, str]) -> list[Finding]:
+def _findings(
+    lookups: Sequence[ReputationLookup],
+    names: Mapping[str, str],
+    link_hosts: frozenset[str] = frozenset(),
+) -> list[Finding]:
     examples: dict[IndicatorId, list[str]] = {}
+    # A listed host counts as "Spearphishing Link" (MITRE) only if a link in the mail points
+    # to it. A hit on the sender's domain alone says nothing about links.
+    from_link: dict[IndicatorId, bool] = {}
+    shown_link_hosts = {defang_host(host) for host in link_hosts}
     confirmed = {
         item.value for item in lookups if item.kind == "hash" and item.result == "malicious"
     }
@@ -478,9 +486,16 @@ def _findings(lookups: Sequence[ReputationLookup], names: Mapping[str, str]) -> 
                 indicator = IndicatorId.REPUTATION_DOMAIN_HISTORY
             else:
                 continue
+            from_link[indicator] = from_link.get(indicator, False) or (
+                item.value in shown_link_hosts
+            )
         examples.setdefault(indicator, []).append(f"{label}: {item.detail or item.result}")
     return [
-        Finding(id=indicator, evidence=format_examples(texts))
+        Finding(
+            id=indicator,
+            evidence=format_examples(texts),
+            mitre_applies=from_link.get(indicator, True),  # hash indicators always apply
+        )
         for indicator, texts in examples.items()
     ]
 
@@ -492,8 +507,11 @@ def analyze(
     environ: Mapping[str, str] = os.environ,
     fetch: Fetch | None = None,
     cache: ReputationCache | None = None,
+    link_hosts: frozenset[str] = frozenset(),
 ) -> tuple[ReputationResult, list[Finding], list[str]]:
     """Look up attachment hashes and hosts. Returns the result, findings and error notes.
+
+    link_hosts: the hosts that links in the mail point to (the rest of `hosts` is the sender).
 
     Only called with --reputation and never with --offline (pipeline.py decides). A missing
     API key skips that service with a note; a failed request never stops the analysis.
@@ -509,10 +527,12 @@ def analyze(
     if not abusech_key:
         session.errors.append(
             f"reputation: {ABUSECH_KEY_VARIABLE} is not set, MalwareBazaar and URLhaus skipped"
+            " (see README: API keys)"
         )
     if not virustotal_key:
         session.errors.append(
             f"reputation: {VIRUSTOTAL_KEY_VARIABLE} is not set, VirusTotal skipped"
+            " (see README: API keys)"
         )
 
     names: dict[str, str] = {}
@@ -563,4 +583,4 @@ def analyze(
         cache.save()
 
     result = ReputationResult(enabled=True, lookups=session.lookups, not_checked=not_checked)
-    return result, _findings(session.lookups, names), session.errors
+    return result, _findings(session.lookups, names, link_hosts), session.errors

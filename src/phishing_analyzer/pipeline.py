@@ -22,6 +22,7 @@ from phishing_analyzer.domains import (
     contains_keyword,
     domain_of_address,
     load_brands,
+    normalize_host,
     normalize_text,
 )
 from phishing_analyzer.excerpt import make_excerpt
@@ -182,9 +183,12 @@ def _reputation(
         config.urls.tracking_redirect_domains,
         config.reputation.skip_domains,
     )
+    link_hosts = frozenset(normalize_host(url.domain) for url in url_infos if url.domain)
     result, findings, notes = _run_analyzer(
         "reputation",
-        lambda: reputation.analyze(attachment_infos, hosts, config.reputation),
+        lambda: reputation.analyze(
+            attachment_infos, hosts, config.reputation, link_hosts=link_hosts
+        ),
         (ReputationResult(enabled=True), [], []),
         errors,
     )

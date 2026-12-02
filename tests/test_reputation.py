@@ -115,6 +115,18 @@ def run(settings, cache, fetch, attachments=(), hosts=(), environ=None):
     )
 
 
+def analyze_stub(reputation_result):
+    """A minimal finished result with the given reputation section (for renderer tests)."""
+    from phishing_analyzer.models import AnalysisResult, InputInfo
+
+    return AnalysisResult(
+        input=InputInfo(file="mail.eml", sha256="0" * 64, size_bytes=1),
+        reputation=reputation_result,
+        score=0,
+        verdict="clean",
+    )
+
+
 def ids(findings) -> set[IndicatorId]:
     return {finding.id for finding in findings}
 
@@ -260,6 +272,62 @@ def test_urlhaus_online_vs_offline(settings, cache, statuses, expected, indicato
     assert result.lookups[0].value == "bad[.]evil[.]test"  # stored defanged
     assert ids(findings) == {indicator}
     assert "bad[.]evil[.]test" in findings[0].evidence
+
+
+def test_sender_only_hit_is_not_called_a_spearphishing_link(settings, cache):
+    fetch = FakeFetch(urlhaus_=urlhaus(["online"]))
+    _, findings, _ = reputation.analyze(
+        [],
+        ["sender.evil.test"],
+        settings,
+        environ=KEYS,
+        fetch=fetch,
+        cache=cache,
+        link_hosts=frozenset(),
+    )
+    assert [f.mitre_applies for f in findings] == [False]
+
+
+def test_link_host_hit_keeps_its_technique(settings, cache):
+    fetch = FakeFetch(urlhaus_=urlhaus(["online"]))
+    _, findings, _ = reputation.analyze(
+        [],
+        ["sender.evil.test", "link.evil.test"],
+        settings,
+        environ=KEYS,
+        fetch=fetch,
+        cache=cache,
+        link_hosts=frozenset({"link.evil.test"}),
+    )
+    assert [f.mitre_applies for f in findings] == [True]
+
+
+def test_sender_only_hit_end_to_end_gives_no_link_technique(fixture_path, online_without_network):
+    online_without_network(FakeFetch(urlhaus_=urlhaus(["online"])))
+    # dangerous_attachment.eml has no links: only the sender's domain is looked up.
+    result = analyze(
+        fixture_path("dangerous_attachment.eml"), AnalyzeOptions(reputation=True, ai_mode="off")
+    )
+    listed = next(i for i in result.indicators if i.id == IndicatorId.REPUTATION_DOMAIN_LISTED)
+    assert listed.mitre == []
+    assert "T1566.002" not in [t.id for t in result.mitre_techniques]
+    assert "Reputation (" in render_text(result)
+
+
+def test_report_says_one_lookup(settings, cache):
+    from phishing_analyzer.models import ReputationLookup, ReputationResult
+
+    result = analyze_stub(
+        ReputationResult(
+            enabled=True,
+            lookups=[
+                ReputationLookup(
+                    service="urlhaus", kind="domain", value="a[.]test", result="not_found"
+                )
+            ],
+        )
+    )
+    assert "Reputation (1 lookup)" in render_text(result)
 
 
 def test_only_the_bare_host_is_sent_to_urlhaus(settings, cache):

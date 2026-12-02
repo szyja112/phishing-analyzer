@@ -96,7 +96,8 @@ def _reputation_lines(result: AnalysisResult) -> list[str]:
     reputation = result.reputation
     if not reputation.enabled:
         return []
-    lines = ["", f"Reputation ({len(reputation.lookups)} lookups)"]
+    count = len(reputation.lookups)
+    lines = ["", f"Reputation ({count} {'lookup' if count == 1 else 'lookups'})"]
     for lookup in reputation.lookups:
         value = f"{lookup.value[:16]}..." if lookup.kind == "hash" else safe(lookup.value, 80)
         detail = f" - {safe(lookup.detail, 120)}" if lookup.detail else ""

@@ -164,7 +164,12 @@ def score(
     authentication: AuthenticationResult,
     settings: ScoringSettings,
 ) -> ScoreResult:
+    findings = list(findings)
     merged = _merge(findings)
+    # Techniques are added when at least one finding of that ID says they fit (see Finding).
+    mitre_applies: dict[IndicatorId, bool] = {}
+    for finding in findings:
+        mitre_applies[finding.id] = mitre_applies.get(finding.id, False) or finding.mitre_applies
     if IndicatorId.AUTH_ALL_PASS in merged and AUTH_ALL_PASS_BLOCKERS & merged.keys():
         del merged[IndicatorId.AUTH_ALL_PASS]
 
@@ -184,7 +189,7 @@ def score(
                 weight=weight,
                 description=rule.description,
                 evidence=evidence,
-                mitre=list(rule.mitre),
+                mitre=list(rule.mitre) if mitre_applies.get(indicator_id, True) else [],
             )
         )
     # Heaviest first for the analyst; the ID breaks ties so the order never changes between runs.

@@ -103,6 +103,18 @@ def test_indicators_without_mapping(rules, indicator):
     assert not rules["indicators"][indicator].get("mitre")
 
 
+def test_finding_can_say_its_techniques_do_not_fit(settings):
+    findings = [
+        Finding(id=ID.REPUTATION_DOMAIN_LISTED, evidence="sender only", mitre_applies=False),
+        Finding(id=ID.URGENCY_LANGUAGE, evidence="x"),
+    ]
+    result = scoring.score(findings, AuthenticationResult(), settings)
+    listed = next(i for i in result.indicators if i.id == ID.REPUTATION_DOMAIN_LISTED)
+    assert listed.mitre == []
+    assert result.verdict == "suspicious"  # 40 + 10
+    assert [t.id for t in result.mitre_techniques] == [PARENT_TECHNIQUE]
+
+
 def test_outputs_carry_the_techniques(fixture_path):
     result = analyze(fixture_path("parcel_fee_pl.eml"), AnalyzeOptions(offline=True))
     ids = [t.id for t in result.mitre_techniques]

@@ -124,6 +124,9 @@ class Finding(BaseModel):
 
     id: IndicatorId
     evidence: str
+    # False = the MITRE techniques of this indicator (rules.yaml) do not fit this case. Used
+    # when a listed host is only the sender's: "Spearphishing Link" needs a link in the mail.
+    mitre_applies: bool = True
 
 
 MAX_EVIDENCE_EXAMPLES = 3
