@@ -98,6 +98,16 @@ def test_jsonl_event_fields(fixture_path):
     assert "url" not in line.lower().replace("url_count", "")  # no URLs at all in jsonl
 
 
+def test_jsonl_from_domain_is_unknown_without_a_sender(fixture_path):
+    # Wazuh writes the value into the alert title; null would show up as "from null".
+    result = analyze(fixture_path("missing_headers.eml"), OFFLINE)
+    assert result.message.from_.address is None
+    event = json.loads(render_jsonl(result))
+    assert event["from_domain"] == "unknown"
+    # The full json output keeps null: there it means "no From address", without a stand-in.
+    assert json.loads(render_json(result))["message"]["from"]["address"] is None
+
+
 def test_jsonl_url_count_is_the_total(fixture_path):
     result = analyze(fixture_path("link_mismatch.eml"), OFFLINE)
     result = result.model_copy(update={"urls_total": 731, "urls_analyzed": 500})

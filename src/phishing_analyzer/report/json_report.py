@@ -7,6 +7,7 @@ Python's own json module.
 from phishing_analyzer.domains import domain_of_address
 from phishing_analyzer.models import (
     REPUTATION_HITS,
+    UNKNOWN_DOMAIN,
     VERDICT_SEVERITY,
     AnalysisResult,
     IndicatorId,
@@ -34,7 +35,7 @@ def to_jsonl_event(result: AnalysisResult) -> JsonlEvent:
         verdict=result.verdict,
         score=result.score,
         recommended_action=result.recommended_action,
-        from_domain=domain_of_address(result.message.from_.address),
+        from_domain=domain_of_address(result.message.from_.address) or UNKNOWN_DOMAIN,
         subject=subject[:_MAX_SUBJECT_CHARS] if subject else None,
         indicators=[indicator.id for indicator in result.indicators],
         mitre_techniques=[technique.id for technique in result.mitre_techniques],

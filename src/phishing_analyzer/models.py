@@ -14,9 +14,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 # 1.1: the "reputation" section (json) and reputation_used / reputation_hits (jsonl) were
 # added. 1.2: MITRE ATT&CK techniques (indicators[].mitre, mitre_techniques) and the jsonl
-# fields mitre_techniques / malware_attachment. Nothing was renamed or removed, so a reader of
-# older output keeps working.
-SCHEMA_VERSION = "1.2"
+# fields mitre_techniques / malware_attachment. 1.3: jsonl from_domain is "unknown" instead
+# of null when there is no sender domain (a reader that tested for null must test for
+# "unknown"). Nothing was renamed or removed.
+SCHEMA_VERSION = "1.3"
+UNKNOWN_DOMAIN = "unknown"
 
 
 class IndicatorId(StrEnum):
@@ -322,7 +324,10 @@ class JsonlEvent(ContractModel):
     verdict: Verdict
     score: int = Field(ge=0, le=100)
     recommended_action: RecommendedAction = "none"
-    from_domain: str | None = None
+    # "unknown" instead of null when the mail has no usable From address: Wazuh puts the value
+    # into the alert title, where null shows up as the word "null". A real domain always has a
+    # dot, so "unknown" can never be mistaken for one.
+    from_domain: str = UNKNOWN_DOMAIN
     subject: str | None = None
     indicators: list[IndicatorId] = Field(default_factory=list)
     mitre_techniques: list[str] = Field(default_factory=list)  # IDs only, e.g. ["T1566.001"]
