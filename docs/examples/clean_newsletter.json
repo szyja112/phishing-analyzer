@@ -1,0 +1,78 @@
+{
+  "schema_version": "1.3",
+  "analysis_id": "00000000-0000-4000-8000-000000000000",
+  "timestamp": "2026-12-02T12:00:00Z",
+  "input": {
+    "file": "clean_newsletter.eml",
+    "sha256": "d465555451b9e348379059114b1377fa4a1d076a20cc4b14bd1a178d4824ea26",
+    "size_bytes": 1095
+  },
+  "message": {
+    "subject": "Example News - November digest",
+    "from": {
+      "name": "Example News",
+      "address": "news@example.com"
+    },
+    "reply_to": null,
+    "return_path": "bounce-123@mail.example.com",
+    "message_id": "<newsletter-2026-11@example.com>",
+    "date": "Thu, 26 Nov 2026 09:00:00 +0000",
+    "excerpt": null
+  },
+  "authentication": {
+    "spf": {
+      "result": "pass",
+      "domain": "mail.example.com",
+      "source": "header",
+      "confidence": "high"
+    },
+    "dkim": {
+      "result": "pass",
+      "signing_domain": "example.com",
+      "aligned": true,
+      "source": "header",
+      "signatures": []
+    },
+    "dmarc": {
+      "policy": "unknown",
+      "result": "pass",
+      "spf_aligned": true,
+      "dkim_aligned": true,
+      "source": "header",
+      "confidence": "high"
+    }
+  },
+  "urls": [
+    {
+      "url": "https://www.example.com/news",
+      "url_defanged": "hxxps://www[.]example[.]com/news",
+      "domain": "www.example.com",
+      "display_text": "www.example.com/news",
+      "flags": []
+    }
+  ],
+  "urls_total": 1,
+  "urls_analyzed": 1,
+  "attachments": [],
+  "reputation": {
+    "enabled": false,
+    "lookups": [],
+    "not_checked": 0
+  },
+  "indicators": [
+    {
+      "id": "AUTH_ALL_PASS",
+      "category": "auth",
+      "weight": -10,
+      "description": "SPF, aligned DKIM and DMARC all pass. Not applied when URL_BRAND_LOOKALIKE, SENDER_BRAND_LOOKALIKE, DISPLAY_NAME_SPOOF or URL_TEXT_MISMATCH fired, because phishing from a look-alike domain the attacker owns often passes all three checks.",
+      "evidence": "SPF, aligned DKIM and DMARC pass for example.com",
+      "mitre": []
+    }
+  ],
+  "mitre_techniques": [],
+  "score": 0,
+  "verdict": "clean",
+  "recommended_action": "none",
+  "ai_analysis": null,
+  "errors": []
+}

@@ -3,8 +3,8 @@
 There is no Wazuh here, so these tests check what can go wrong on our side: a renamed field in
 JsonlEvent, a verdict without a rule, a wrong rule ID. A small simulator also shows which rule
 each test event would reach. It only understands what our rules use (`<field>` with a simple
-regex, `negate`, `if_sid`) and assumes that Wazuh turns JSON true/false into the text
-"true"/"false". The real check is wazuh-logtest in the lab (docs/wazuh.md).
+regex, `negate`, `if_sid`) and turns JSON true/false into the text "true"/"false", as
+wazuh-logtest v4.14.10 showed in the lab (docs/wazuh.md, 2026-12-02).
 """
 
 import json
@@ -44,7 +44,7 @@ def _events() -> list[dict]:
 
 
 def _as_text(value: object) -> str | None:
-    """A JSON value as the text a rule sees (assumption, to be confirmed with wazuh-logtest)."""
+    """A JSON value as the text a rule sees (true -> "true", as wazuh-logtest shows)."""
     if value is None:
         return None
     if isinstance(value, bool):

@@ -5,3 +5,5 @@
 # Files copied to the Linux lab (Wazuh, logrotate) keep LF line endings even in a Windows
 # checkout: a CRLF can break logrotate and makes the files differ from what was tested.
 deploy/** text eol=lf
+# The example reports are compared with the tool's output by tests/test_docs.py.
+docs/examples/** text eol=lf

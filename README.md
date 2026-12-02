@@ -35,7 +35,11 @@ The tool works from start to end: one command gives the verdict, a report and an
 | 5 | Score and verdict, three report formats, exit codes | done |
 | 6 | Optional AI explanation, protection against prompt injection | done |
 | 7 | Optional lookups in malware databases (MalwareBazaar, VirusTotal, URLhaus) | done |
-| 8 | Sending results to the Wazuh SIEM, MITRE ATT&CK, documentation | in progress: MITRE and Wazuh files done, lab test and docs next |
+| 8 | Sending results to the Wazuh SIEM, MITRE ATT&CK, documentation | done (tested in a home lab) |
+
+More detail: [architecture](docs/architecture.md), [rules and weights](docs/rules.md),
+[Wazuh setup](docs/wazuh.md), [example reports](docs/examples/),
+[known limitations](docs/limitations.md).
 
 ## Install
 
@@ -416,10 +420,11 @@ the event (`mitre_techniques`), so the alert shows them too.
 The path `/var/log/phishing-analyzer/events.jsonl` is only an example. Use the same path in
 the tool, in `localfile.xml` and in the logrotate file.
 
-**Not tested on a real Wazuh yet.** The rules were checked by the automatic tests (rule IDs,
-field names, and a small simulator that shows which rule each test line reaches), not by a
-running Wazuh. Two things still have to be confirmed with `wazuh-logtest`: how Wazuh shows
-`true`/`false` values (rules 100104 and 100106 depend on it), and the agent restart command.
+**Tested in a home lab.** Rules 100101, 100102, 100103 and 100105 fired in a real Wazuh with
+the test mails, and `wazuh-logtest` confirmed 100104 (level 8) and 100106 (level 12).
+Screenshots and the full steps are in [`docs/wazuh.md`](docs/wazuh.md).
+
+![Wazuh events list with the analyzer's alerts](docs/images/wazuh-events.webp)
 
 ## Why it works this way
 
@@ -494,6 +499,9 @@ ruff check .
 pytest -m measurement -s
 ```
 
+After a change to the output, run `python tools/generate_examples.py` to refresh
+`docs/examples/`; a test fails while they are out of date.
+
 The last command is a slower test (about a minute). It checks about 80 000 typos of the brand
 domains (made with the dnstwist tool) and counts how many the tool catches and how many normal
 domains it flags by mistake.
@@ -503,6 +511,6 @@ domains it flags by mistake.
 | `src/phishing_analyzer/` | the code: `analyzers/` has one file per check, `pipeline.py` runs them all, `scoring.py` decides the verdict, `ai_triage.py` is the AI step, `analyzers/reputation.py` asks the malware databases, `report/` prints the result |
 | `src/phishing_analyzer/rules.yaml` | all points, word lists and limits |
 | `tests/` | tests; `tests/fixtures/` has the test mails, `tests/data/` the measurement data |
-| `tools/` | a script used once to make the measurement data (not part of the tool) |
+| `tools/` | helper scripts, not part of the tool: the measurement data and `generate_examples.py` for `docs/examples/` |
 | `deploy/` | files for the Wazuh manager, the Wazuh agent and logrotate |
-| `docs/` | known limitations |
+| `docs/` | architecture, rules and weights, Wazuh setup, example reports, known limitations |

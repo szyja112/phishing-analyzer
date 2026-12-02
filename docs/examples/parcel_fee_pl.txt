@@ -1,0 +1,36 @@
+Verdict: PHISHING   score 100/100
+
+Message
+  File:        parcel_fee_pl.eml (sha256 41ce90ae6c3044ea...)
+  From:        InPost <powiadomienia@inpost-dostawa.test>
+  Reply-To:    -
+  Return-Path: -
+  Subject:     Twoja paczka czeka - wymagana dopłata
+  Date:        Thu, 26 Nov 2026 12:40:00 +0000
+
+Authentication
+  SPF:    temperror (domain -, source none, confidence -)
+  DKIM:   none (d=-, not aligned, source none)
+  DMARC:  temperror (policy unknown, source none, confidence -)
+
+Indicators (6)
+   +30  SENDER_BRAND_LOOKALIKE: From: inpost-dostawa[.]test imitates 'inpost'
+   +30  URL_BRAND_LOOKALIKE: inpost-doplata[.]test imitates 'inpost'
+   +15  DISPLAY_NAME_SPOOF: display name refers to brand 'inpost', sender domain is inpost-dostawa.test
+   +15  PAYMENT_REQUEST: matched: 'doplat*'; 'blik'
+   +10  THREAT_LANGUAGE: matched: 'przesylka zostanie zwrocona'
+   +10  URGENCY_LANGUAGE: matched: 'w ciagu 24 godzin'
+
+MITRE ATT&CK
+  T1566.002  Phishing: Spearphishing Link
+  T1583.001  Acquire Infrastructure: Domains
+  T1684.001  Social Engineering: Impersonation
+
+URLs (1 found, 1 checked)
+  hxxps://inpost-doplata[.]test/blik  [URL_BRAND_LOOKALIKE]
+
+Attachments (0)
+  none
+
+Recommended action: block_sender
+  Do not click links or open attachments. Report and block the sender; escalate to L2 if anyone already clicked or replied.

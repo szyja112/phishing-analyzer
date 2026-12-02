@@ -1,0 +1,26 @@
+Verdict: CLEAN   score 0/100
+
+Message
+  File:        clean_newsletter.eml (sha256 d465555451b9e348...)
+  From:        Example News <news@example.com>
+  Reply-To:    -
+  Return-Path: bounce-123@mail.example.com
+  Subject:     Example News - November digest
+  Date:        Thu, 26 Nov 2026 09:00:00 +0000
+
+Authentication
+  SPF:    pass (domain mail.example.com, source header, confidence high)
+  DKIM:   pass (d=example.com, aligned, source header)
+  DMARC:  pass (policy unknown, source header, confidence high)
+
+Indicators (1)
+   -10  AUTH_ALL_PASS: SPF, aligned DKIM and DMARC pass for example.com
+
+URLs (1 found, 1 checked)
+  hxxps://www[.]example[.]com/news
+
+Attachments (0)
+  none
+
+Recommended action: none
+  No action needed.

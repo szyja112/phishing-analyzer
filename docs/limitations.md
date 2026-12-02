@@ -68,5 +68,7 @@ hyphens (`600 123 456`, `61 1090 1014 ...`).
 
 - Tested only with a fake client: the tests never call the real API. The first real call
   should be checked by hand with your own key.
-- The model name comes from the environment, so the tool sends only parameters every model
-  accepts. Model-specific options (thinking settings, refusal fallbacks) are not used.
+- The model name comes from your env file, so no model is written in the code. The tool sends
+  only the model name, `max_tokens`, the system prompt, the mail data and the answer schema;
+  it does not set `temperature` or thinking options. It was tested by hand with
+  `claude-haiku-5-5` only.

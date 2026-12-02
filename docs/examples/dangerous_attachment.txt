@@ -1,0 +1,33 @@
+Verdict: PHISHING   score 75/100
+
+Message
+  File:        dangerous_attachment.eml (sha256 c26ee596afd530be...)
+  From:        Ksiegowosc <faktury@biuro-rachunkowe.test>
+  Reply-To:    -
+  Return-Path: -
+  Subject:     Faktura do zaplaty
+  Date:        Thu, 26 Nov 2026 12:50:00 +0000
+
+Authentication
+  SPF:    temperror (domain -, source none, confidence -)
+  DKIM:   none (d=-, not aligned, source none)
+  DMARC:  temperror (policy unknown, source none, confidence -)
+
+Indicators (3)
+   +35  ATTACH_DOUBLE_EXT: faktura.pdf.exe (application/octet-stream)
+   +30  ATTACH_DANGEROUS_EXT: faktura.pdf.exe (application/octet-stream)
+   +10  ATTACH_ARCHIVE: backup.tar.gz (application/gzip)
+
+MITRE ATT&CK
+  T1566.001  Phishing: Spearphishing Attachment
+
+URLs (0 found, 0 checked)
+  none
+
+Attachments (3)
+  faktura.pdf.exe (application/octet-stream, 43 bytes)  [ATTACH_DANGEROUS_EXT, ATTACH_DOUBLE_EXT]
+  raport.2024.pdf (application/pdf, 43 bytes)
+  backup.tar.gz (application/gzip, 43 bytes)  [ATTACH_ARCHIVE]
+
+Recommended action: block_sender
+  Do not click links or open attachments. Report and block the sender; escalate to L2 if anyone already clicked or replied.

@@ -1,0 +1,124 @@
+{
+  "schema_version": "1.3",
+  "analysis_id": "00000000-0000-4000-8000-000000000000",
+  "timestamp": "2026-12-02T12:00:00Z",
+  "input": {
+    "file": "dangerous_attachment.eml",
+    "sha256": "c26ee596afd530beb2ea9ff1ca2ed4631549ef670faececee5ed3d44bf723b69",
+    "size_bytes": 1213
+  },
+  "message": {
+    "subject": "Faktura do zaplaty",
+    "from": {
+      "name": "Ksiegowosc",
+      "address": "faktury@biuro-rachunkowe.test"
+    },
+    "reply_to": null,
+    "return_path": null,
+    "message_id": "<attach-001@biuro-rachunkowe.test>",
+    "date": "Thu, 26 Nov 2026 12:50:00 +0000",
+    "excerpt": null
+  },
+  "authentication": {
+    "spf": {
+      "result": "temperror",
+      "domain": null,
+      "source": "none",
+      "confidence": null
+    },
+    "dkim": {
+      "result": "none",
+      "signing_domain": null,
+      "aligned": false,
+      "source": "none",
+      "signatures": []
+    },
+    "dmarc": {
+      "policy": "unknown",
+      "result": "temperror",
+      "spf_aligned": false,
+      "dkim_aligned": false,
+      "source": "none",
+      "confidence": null
+    }
+  },
+  "urls": [],
+  "urls_total": 0,
+  "urls_analyzed": 0,
+  "attachments": [
+    {
+      "filename": "faktura.pdf.exe",
+      "content_type": "application/octet-stream",
+      "sha256": "a3d5544290982df44142150d191bcba35695e5e72490c80a23ec86d7d7a29ca7",
+      "size_bytes": 43,
+      "flags": [
+        "ATTACH_DANGEROUS_EXT",
+        "ATTACH_DOUBLE_EXT"
+      ]
+    },
+    {
+      "filename": "raport.2024.pdf",
+      "content_type": "application/pdf",
+      "sha256": "a3d5544290982df44142150d191bcba35695e5e72490c80a23ec86d7d7a29ca7",
+      "size_bytes": 43,
+      "flags": []
+    },
+    {
+      "filename": "backup.tar.gz",
+      "content_type": "application/gzip",
+      "sha256": "a3d5544290982df44142150d191bcba35695e5e72490c80a23ec86d7d7a29ca7",
+      "size_bytes": 43,
+      "flags": [
+        "ATTACH_ARCHIVE"
+      ]
+    }
+  ],
+  "reputation": {
+    "enabled": false,
+    "lookups": [],
+    "not_checked": 0
+  },
+  "indicators": [
+    {
+      "id": "ATTACH_DOUBLE_EXT",
+      "category": "attachment",
+      "weight": 35,
+      "description": "An attachment hides an executable behind a document extension (e.g. invoice.pdf.exe).",
+      "evidence": "faktura.pdf.exe (application/octet-stream)",
+      "mitre": [
+        "T1566.001"
+      ]
+    },
+    {
+      "id": "ATTACH_DANGEROUS_EXT",
+      "category": "attachment",
+      "weight": 30,
+      "description": "An attachment has an executable or script extension.",
+      "evidence": "faktura.pdf.exe (application/octet-stream)",
+      "mitre": [
+        "T1566.001"
+      ]
+    },
+    {
+      "id": "ATTACH_ARCHIVE",
+      "category": "attachment",
+      "weight": 10,
+      "description": "An attachment is an archive or disk image, which can hide its content from scanners.",
+      "evidence": "backup.tar.gz (application/gzip)",
+      "mitre": [
+        "T1566.001"
+      ]
+    }
+  ],
+  "mitre_techniques": [
+    {
+      "id": "T1566.001",
+      "name": "Phishing: Spearphishing Attachment"
+    }
+  ],
+  "score": 75,
+  "verdict": "phishing",
+  "recommended_action": "block_sender",
+  "ai_analysis": null,
+  "errors": []
+}

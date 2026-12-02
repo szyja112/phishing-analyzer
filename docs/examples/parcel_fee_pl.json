@@ -1,0 +1,141 @@
+{
+  "schema_version": "1.3",
+  "analysis_id": "00000000-0000-4000-8000-000000000000",
+  "timestamp": "2026-12-02T12:00:00Z",
+  "input": {
+    "file": "parcel_fee_pl.eml",
+    "sha256": "41ce90ae6c3044ea234e4293efcf01c5ba2703a9bfd8f09a80f339d7735e62fc",
+    "size_bytes": 578
+  },
+  "message": {
+    "subject": "Twoja paczka czeka - wymagana dopłata",
+    "from": {
+      "name": "InPost",
+      "address": "powiadomienia@inpost-dostawa.test"
+    },
+    "reply_to": null,
+    "return_path": null,
+    "message_id": "<parcel-001@inpost-dostawa.test>",
+    "date": "Thu, 26 Nov 2026 12:40:00 +0000",
+    "excerpt": null
+  },
+  "authentication": {
+    "spf": {
+      "result": "temperror",
+      "domain": null,
+      "source": "none",
+      "confidence": null
+    },
+    "dkim": {
+      "result": "none",
+      "signing_domain": null,
+      "aligned": false,
+      "source": "none",
+      "signatures": []
+    },
+    "dmarc": {
+      "policy": "unknown",
+      "result": "temperror",
+      "spf_aligned": false,
+      "dkim_aligned": false,
+      "source": "none",
+      "confidence": null
+    }
+  },
+  "urls": [
+    {
+      "url": "https://inpost-doplata.test/blik",
+      "url_defanged": "hxxps://inpost-doplata[.]test/blik",
+      "domain": "inpost-doplata.test",
+      "display_text": null,
+      "flags": [
+        "URL_BRAND_LOOKALIKE"
+      ]
+    }
+  ],
+  "urls_total": 1,
+  "urls_analyzed": 1,
+  "attachments": [],
+  "reputation": {
+    "enabled": false,
+    "lookups": [],
+    "not_checked": 0
+  },
+  "indicators": [
+    {
+      "id": "SENDER_BRAND_LOOKALIKE",
+      "category": "headers",
+      "weight": 30,
+      "description": "The From or Reply-To domain imitates a known brand but is not one of its legitimate domains.",
+      "evidence": "From: inpost-dostawa[.]test imitates 'inpost'",
+      "mitre": [
+        "T1684.001",
+        "T1583.001"
+      ]
+    },
+    {
+      "id": "URL_BRAND_LOOKALIKE",
+      "category": "url",
+      "weight": 30,
+      "description": "The link domain imitates a known brand but is not one of its legitimate domains.",
+      "evidence": "inpost-doplata[.]test imitates 'inpost'",
+      "mitre": [
+        "T1566.002",
+        "T1583.001"
+      ]
+    },
+    {
+      "id": "DISPLAY_NAME_SPOOF",
+      "category": "headers",
+      "weight": 15,
+      "description": "The display name claims a known brand or another address, but the real sender domain differs.",
+      "evidence": "display name refers to brand 'inpost', sender domain is inpost-dostawa.test",
+      "mitre": [
+        "T1684.001"
+      ]
+    },
+    {
+      "id": "PAYMENT_REQUEST",
+      "category": "content",
+      "weight": 15,
+      "description": "The text asks for a payment, a small fee or a BLIK code.",
+      "evidence": "matched: 'doplat*'; 'blik'",
+      "mitre": []
+    },
+    {
+      "id": "THREAT_LANGUAGE",
+      "category": "content",
+      "weight": 10,
+      "description": "The text threatens consequences such as account blocking or legal action.",
+      "evidence": "matched: 'przesylka zostanie zwrocona'",
+      "mitre": []
+    },
+    {
+      "id": "URGENCY_LANGUAGE",
+      "category": "content",
+      "weight": 10,
+      "description": "The text pushes the reader to act immediately.",
+      "evidence": "matched: 'w ciagu 24 godzin'",
+      "mitre": []
+    }
+  ],
+  "mitre_techniques": [
+    {
+      "id": "T1566.002",
+      "name": "Phishing: Spearphishing Link"
+    },
+    {
+      "id": "T1583.001",
+      "name": "Acquire Infrastructure: Domains"
+    },
+    {
+      "id": "T1684.001",
+      "name": "Social Engineering: Impersonation"
+    }
+  ],
+  "score": 100,
+  "verdict": "phishing",
+  "recommended_action": "block_sender",
+  "ai_analysis": null,
+  "errors": []
+}
